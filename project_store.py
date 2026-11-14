@@ -7,6 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 from design_schema import normalize_design, digest
+from record_lists import prepare, removed_ids, grouped, remove_group, restore_group, report_key
 
 
 class ProjectConflict(ValueError):
@@ -47,6 +48,7 @@ class ProjectStore:
                     report_json TEXT NOT NULL, created_at TEXT NOT NULL,
                     FOREIGN KEY(project_id,revision) REFERENCES revisions(project_id,number));
             ''')
+            prepare(db)
             yield db
         finally:
             db.close()
@@ -61,11 +63,66 @@ class ProjectStore:
             db.commit()
         return self.get(identity)
 
-    def list(self):
-        with self.connect() as db:
-            return [dict(r) for r in db.execute('SELECT * FROM projects ORDER BY updated_at DESC,rowid DESC')]
+    def _project_rows(self, db, include_removed=False):
+        hidden = set() if include_removed else removed_ids(db, 'project')
+        rows = []
+        for r in db.execute('''SELECT p.*,r.content_sha256 FROM projects p LEFT JOIN revisions r
+                ON r.project_id=p.id AND r.number=p.head_revision ORDER BY p.updated_at DESC,p.rowid DESC'''):
+            row = dict(r)
+            if row['id'] in hidden:
+                continue
+            row['_group_key'] = digest([row['title'], row['description'], row.pop('content_sha256')])
+            rows.append(row)
+        return rows
 
-    def get(self, project_id):
+    def list(self, selected=None):
+        with self.connect() as db:
+            return grouped(self._project_rows(db), selected)
+
+    def remove_project(self, identity, expected_group):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            result = remove_group(db, 'project', identity, expected_group, self._project_rows(db))
+            db.commit()
+            return result
+
+    def restore_list(self, kind, batch):
+        if kind not in ('project', 'report'):
+            raise ValueError('未知列表。')
+        with self.connect() as db:
+            result = restore_group(db, kind, batch)
+            db.commit()
+            return result
+
+    def _check_rows(self, db, project_id=None, include_removed=False):
+        hidden = set() if include_removed else removed_ids(db, 'report')
+        rows = []
+        for r in db.execute('''SELECT c.*,p.title,p.description FROM checks c JOIN projects p
+                ON p.id=c.project_id ORDER BY c.created_at DESC,c.rowid DESC'''):
+            row = dict(r)
+            if row['id'] in hidden or (project_id is not None and row['project_id'] != project_id):
+                continue
+            report = json.loads(row.pop('report_json'))
+            self._verify_report(report)
+            row['_group_key'] = digest([row['title'], row['description'], report_key(report)])
+            rows.append(row)
+        return rows
+
+    def report_list(self, project_id=None):
+        with self.connect() as db:
+            rows = self._check_rows(db)
+            # Filtering must not reveal duplicate copies hidden in the global list.
+            selected = next((r['id'] for r in rows if r['project_id'] == project_id), None)
+            return [r for r in grouped(rows, selected) if project_id is None or project_id in r['project_ids']]
+
+    def remove_report(self, identity, expected_group):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            result = remove_group(db, 'report', identity, expected_group, self._check_rows(db))
+            db.commit()
+            return result
+
+    def get(self, project_id, all_checks=False):
         with self.connect() as db:
             p = db.execute('SELECT * FROM projects WHERE id=?', (project_id,)).fetchone()
             if p is None:
@@ -78,7 +135,9 @@ class ProjectStore:
             if result['current'] and normalize_design(result['current']['design']) != result['current']:
                 raise ValueError('数据版本或派生值不一致，停止使用。')
             result['import_meta'] = json.loads(row['import_meta_json']) if row else None
-            result['checks'] = [dict(r) for r in db.execute('SELECT id,revision,content_sha256,catalog_sha256,created_at FROM checks WHERE project_id=? ORDER BY rowid DESC', (project_id,))]
+            rows = self._check_rows(db, project_id, include_removed=all_checks)
+            result['checks'] = rows if all_checks else grouped(rows)
+            result['removed_from_list'] = project_id in removed_ids(db, 'project')
             return result
 
     def save_revision(self, project_id, expected_revision, normalized, import_meta, reason):
@@ -138,8 +197,12 @@ class ProjectStore:
             if row is None:
                 raise KeyError('检查报告不存在。')
             report = json.loads(row['report_json'])
-            if 'report_sha256' in report or 'replay_input' in report:
-                body = {k: v for k, v in report.items() if k != 'report_sha256'}
-                if digest(body) != report.get('report_sha256'):
-                    raise ValueError('报告完整性校验失败，停止展示或导出。')
+            self._verify_report(report)
             return report
+
+    @staticmethod
+    def _verify_report(report):
+        if 'report_sha256' in report or 'replay_input' in report:
+            body = {k: v for k, v in report.items() if k != 'report_sha256'}
+            if digest(body) != report.get('report_sha256'):
+                raise ValueError('报告完整性校验失败，停止展示或导出。')

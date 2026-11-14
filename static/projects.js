@@ -12,7 +12,7 @@
   const bases={UNKNOWN:'未知',FILE_DECLARED:'文件声明',USER_RECORDED:'使用者记录',INFERRED:'程序推断',ASSUMED:'模拟假设'};
   const outcomes={MEETS:'达到规则值',BELOW_MIN:'低于规则值',ABOVE_MAX:'高于上限',NEEDS_REVIEW:'信息不足'};
   const reasons={IMPORT_JSON:'导入JSON',IMPORT_CSV:'导入CSV',IMPORT_CAD:'导入CAD参数',IMPORT_CAD_M5:'导入所选CAD路线',IMPORT_CAD_SEMANTIC:'自动读取断面参数',UPDATE_CONDITIONS:'修改条件'};
-  let project=null, schema=null, chosen=null, dirty=false, busy=false, loadSequence=0,fileSequence=0,lastResult=null,demoDraft=false,previousMode='ACTUAL';
+  let project=null, schema=null, chosen=null, dirty=false, busy=false, loadSequence=0,fileSequence=0,lastResult=null,demoDraft=false,previousMode='ACTUAL',listedProjects=[];
   const notify=(text,error=false)=>{$('project-message').textContent=text;$('project-message').classList.toggle('error',error);};
   async function api(url, data, options={}){
     const response=await fetch(url,{...options,...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
@@ -37,6 +37,7 @@
   function controls(){
     $('create-project').disabled=busy;
     $('project-list').disabled=busy;
+    $('delete-project').disabled=busy||!listedProjects.some(p=>p.id===project?.id);
     $('import-file').disabled=busy||!project||!chosen;
     $('design-file').disabled=busy||!project;
     $('project-cad-file').disabled=busy||!project;
@@ -58,7 +59,8 @@
   function table(headers,rows){return '<table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(c=>'<td>'+c+'</td>').join('')+'</tr>').join('')+'</tbody></table>';}
   function clearFile(){++fileSequence;chosen=null;$('design-file').value='';$('csv-panel').hidden=true;}
   async function reloadList(id){
-    const result=await api('/api/projects');
+    const result=await api('/api/projects'+(id?'?selected='+encodeURIComponent(id):''));
+    listedProjects=result.projects;
     $('project-list').innerHTML='<option value="">选择项目…</option>'+result.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.title)} · v${p.head_revision}</option>`).join('');
     if(id)$('project-list').value=id;
     return result.projects;
@@ -168,6 +170,10 @@
     const view=await api('/api/projects/reports/'+r.id+'/view');
     renderProject(await api('/api/projects/'+id));renderCheck(view.report,view.assessment);$('check-section').scrollIntoView({block:'start'});notify('检查完成，可以查看或导出报告。');
   }
+  const removal=window.ListActions({key:'removed-project-batch',undoButton:$('undo-project-delete'),
+    removeUrl:id=>'/api/projects/'+id+'/remove',restoreUrl:batch=>'/api/projects/removed/'+batch+'/restore',
+    refresh:async kind=>{if(kind==='remove')await loadProject(null);await reloadList(project?.id);controls();},notify,run:operation});
+  $('delete-project').addEventListener('click',()=>operation(()=>removal.remove(listedProjects.find(p=>p.id===project?.id))));
   $('create-form').addEventListener('submit',event=>{event.preventDefault();operation(async()=>{
     const p=await api('/api/projects',{title:$('project-name').value.trim()});
     await reloadList(p.id);await loadProject(p.id);$('project-name').value='';notify('项目已创建，可以导入DWG图纸或设计参数文件。');
@@ -242,7 +248,7 @@
   $('check-links').addEventListener('click',e=>{if(e.target.closest('a'))flowStep(5);});
   $('check-project').addEventListener('click',()=>operation(checkCurrent));
   controls();
-  (async()=>{try{schema=await api('/api/projects/schema');const projects=await reloadList();const wanted=new URLSearchParams(location.search).get('project');
-    if(wanted&&projects.some(p=>p.id===wanted)){$('project-list').value=wanted;await loadProject(wanted);}controls();
+  (async()=>{try{schema=await api('/api/projects/schema');const wanted=new URLSearchParams(location.search).get('project');await reloadList(wanted);
+    if(wanted){$('project-list').value=wanted;await loadProject(wanted);if(project.removed_from_list)notify('此项目已从列表删除，历史链接仍可查看。');}controls();
   }catch(error){notify(error.message,true);}})();
 })();

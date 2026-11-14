@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>项目工作台 · 道路线形核对</title>
   <link rel="stylesheet" href="/static/style.css?v=0.16.0"><link rel="stylesheet" href="/static/presentation.css?v=0.16.0"><link rel="stylesheet" href="/static/projects.css?v=0.16.0">
-  <script src="/static/flow-guide.js?v=0.16.0" defer></script><script src="/static/projects.js?v=0.16.0" defer></script>
+  <script src="/static/flow-guide.js?v=0.16.0" defer></script><script src="/static/list-actions.js?v=1" defer></script><script src="/static/projects.js?v=0.16.0-lists" defer></script>
 <link rel="stylesheet" href="/static/shell.css?v=0.16.0"><link rel="stylesheet" href="/static/flow-guide.css?v=0.16.0"><link rel="stylesheet" href="/static/product.css?v=0.16.0"></head>
 <body class="presentation">
   <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects" aria-current="page">项目数据</a><a href="/documents">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/course">设计示例</a><a href="/cad">CAD读取</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local">本地工作台</span></header>
@@ -15,6 +15,8 @@
       <aside class="panel project-sidebar">
         <p class="eyebrow">WORKSPACE</p><h2>选择项目</h2>
         <label for="project-list">已保存项目</label><select id="project-list" disabled><option value="">正在载入…</option></select>
+        <button id="delete-project" type="button" class="button secondary" disabled>删除所选项目</button>
+        <button id="undo-project-delete" type="button" class="button secondary" hidden>撤销删除</button>
         <form id="create-form"><label for="project-name">新项目名称</label><input id="project-name" maxlength="120" required placeholder="例如：公路路线课程设计"><button class="button secondary" id="create-project" type="submit">新建项目</button></form>
         <div class="template-links"><h3>输入模板</h3><a href="/api/projects/templates/json">下载 v2 JSON</a><a href="/api/projects/templates/csv">下载 CSV</a></div>
         <p class="sidebar-note">每次保存均保留历史版本。

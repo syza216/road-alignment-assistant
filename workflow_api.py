@@ -6,7 +6,7 @@ from pydantic import Field
 from html import escape
 import json
 from design_schema import StrictModel
-from project_api import payload,safe_action,STORE as PROJECTS,project_status
+from project_api import payload,safe_action,STORE as PROJECTS,project_status,RemoveRecord
 from rule_store import STORE as RULES
 from workflow_store import STORE
 from runtime_paths import SOURCE
@@ -108,19 +108,30 @@ def install_workflow_routes(app):
                 'policy':policy,'result':apply_policy(result,policy),'cloud_calls':0})
         return await run_in_threadpool(lambda:safe_action(action))
     @app.get('/api/report-center')
-    def reports():
+    def reports(project: str | None = None):
         def action():
             rows=[]
-            for project in PROJECTS.list():
-                p=project_status(PROJECTS.get(project['id']),PROJECTS)
-                for check in p['checks']:
-                    report=PROJECTS.report(check['id'])
-                    rows.append(check|{'title':p['title'],'project_id':p['id'],'summary':report['summary'],
-                          'replayable':'replay_input' in report,'formal_summary':report.get('formal_summary'),
-                          'reference_summary':report.get('reference_summary'),
-                          'course_summary':assess(report)['summary']})
+            projects={}
+            for check in PROJECTS.report_list(project):
+                pid=check['project_id']
+                if pid not in projects:projects[pid]=project_status(PROJECTS.get(pid,all_checks=True),PROJECTS)
+                p=projects[pid]
+                report=PROJECTS.report(check['id'])
+                current=next(c['current'] for c in p['checks'] if c['id']==check['id'])
+                rows.append(check|{'current':current,'summary':report['summary'],
+                      'replayable':'replay_input' in report,'formal_summary':report.get('formal_summary'),
+                      'reference_summary':report.get('reference_summary'),
+                      'course_summary':assess(report)['summary']})
             return {'reports':sorted(rows,key=lambda r:r['created_at'],reverse=True),'cloud_calls':0}
         return safe_action(action)
+    @app.post('/api/report-center/{identity}/remove')
+    async def remove_report(identity:str,request:Request):
+        data=await payload(request,RemoveRecord)
+        return safe_action(lambda:PROJECTS.remove_report(identity,data.expected_group))
+    @app.post('/api/report-center/removed/{batch}/restore')
+    async def restore_report(batch:str,request:Request):
+        await payload(request,Empty)
+        return safe_action(lambda:PROJECTS.restore_list('report',batch))
     @app.post('/api/report-center/{identity}/replay')
     async def replay_report(identity:str,request:Request):
         await payload(request,Empty)

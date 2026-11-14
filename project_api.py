@@ -17,6 +17,7 @@ from design_schema import StrictModel, DesignData, DesignConditions, METRICS
 from design_import import (import_json, import_csv, preview_csv, csv_template, CSV_FIELDS,
                            adapt_main_case, adapt_drawing, change_conditions, filename, export_csv)
 from project_store import ProjectStore, ProjectConflict, now
+from record_lists import ListConflict
 from course_api import render_lab_report
 from review_api import same_origin
 from source_audit import load_source_audit
@@ -36,6 +37,10 @@ class CreateProject(StrictModel):
 
 class ExpectedRevision(StrictModel):
     expected_revision: int = Field(ge=0)
+
+
+class RemoveRecord(StrictModel):
+    expected_group: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
 class ImportFile(ExpectedRevision):
@@ -84,7 +89,7 @@ async def payload(request, model):
 def safe_action(action):
     try:
         return action()
-    except ProjectConflict as error:
+    except (ProjectConflict, ListConflict) as error:
         raise HTTPException(409, str(error)) from error
     except KeyError:
         raise HTTPException(404, '没有找到项目、数据版本或报告。') from None
@@ -199,8 +204,18 @@ def install_project_routes(app, load_case, store=STORE):
         return FileResponse(SOURCE / 'static/projects.html')
 
     @app.get('/api/projects')
-    def list_projects():
-        return {'projects': store.list(), 'schema_version': 2, 'cloud_calls': 0}
+    def list_projects(selected: str | None = None):
+        return {'projects': safe_action(lambda: store.list(selected)), 'schema_version': 2, 'cloud_calls': 0}
+
+    @app.post('/api/projects/{project_id}/remove')
+    async def remove_project(project_id: str, request: Request):
+        data = await payload(request, RemoveRecord)
+        return safe_action(lambda: store.remove_project(project_id, data.expected_group))
+
+    @app.post('/api/projects/removed/{batch}/restore')
+    async def restore_project(batch: str, request: Request):
+        same_origin(request)
+        return safe_action(lambda: store.restore_list('project', batch))
 
     @app.post('/api/projects')
     async def create_project(request: Request):
@@ -318,7 +333,7 @@ def install_project_routes(app, load_case, store=STORE):
     def report_html(report_id: str, download: bool = False):
         def action():
             report = store.report(report_id)
-            p = project_status(store.get(report['project_id']), store)
+            p = project_status(store.get(report['project_id'], all_checks=True), store)
             valid = next(c['current'] for c in p['checks'] if c['id'] == report_id)
             headers = {'Content-Disposition': 'attachment; filename="project-check.html"'} if download else {}
             return HTMLResponse(render_project_report(report, valid), headers=headers)
