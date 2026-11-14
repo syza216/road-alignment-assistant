@@ -36,15 +36,29 @@ def grouped(rows, selected=None):
 
 
 def remove_group(db, kind, identity, expected_group, rows):
-    group = next((r for r in grouped(rows) if identity in r['member_ids']), None)
-    if group is None:
-        raise KeyError(identity)
-    if group['group_token'] != expected_group:
-        raise ListConflict('列表内容已变化，请刷新后重新删除。')
+    return remove_groups(db, kind, [{'id': identity, 'expected_group': expected_group}], rows)
+
+
+def remove_groups(db, kind, items, rows):
+    if not 1 <= len(items) <= 1000:
+        raise ValueError('请选择1～1000项记录。')
+    groups = grouped(rows)
+    by_id = {rid: group for group in groups for rid in group['member_ids']}
+    chosen = {}
+    # Validate the entire request before writing anything. Callers hold one
+    # write transaction so a stale item cannot cause a partial batch deletion.
+    for item in items:
+        group = by_id.get(item['id'])
+        if group is None:
+            raise ListConflict('部分记录已不在列表中，请刷新后重新选择。')
+        if group['group_token'] != item['expected_group']:
+            raise ListConflict('列表内容已变化，请刷新后重新删除。')
+        chosen[group['group_token']] = group
+    ids = {rid for group in chosen.values() for rid in group['member_ids']}
     batch, stamp = uuid4().hex, datetime.now(timezone.utc).isoformat()
     db.executemany('INSERT INTO list_removals VALUES(?,?,?,?)',
-                   [(kind, rid, batch, stamp) for rid in group['member_ids']])
-    return {'batch_id': batch, 'removed_count': len(group['member_ids']), 'files_deleted': 0}
+                   [(kind, rid, batch, stamp) for rid in sorted(ids)])
+    return {'batch_id': batch, 'removed_count': len(ids), 'group_count': len(chosen), 'files_deleted': 0}
 
 
 def restore_group(db, kind, batch):

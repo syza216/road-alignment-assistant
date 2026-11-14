@@ -7,7 +7,7 @@ import sqlite3
 from uuid import uuid4
 
 from design_schema import normalize_design, digest
-from record_lists import prepare, removed_ids, grouped, remove_group, restore_group, report_key
+from record_lists import prepare, removed_ids, grouped, remove_groups, restore_group, report_key
 
 
 class ProjectConflict(ValueError):
@@ -80,9 +80,12 @@ class ProjectStore:
             return grouped(self._project_rows(db), selected)
 
     def remove_project(self, identity, expected_group):
+        return self.remove_projects([{'id': identity, 'expected_group': expected_group}])
+
+    def remove_projects(self, items):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            result = remove_group(db, 'project', identity, expected_group, self._project_rows(db))
+            result = remove_groups(db, 'project', items, self._project_rows(db))
             db.commit()
             return result
 
@@ -116,9 +119,12 @@ class ProjectStore:
             return [r for r in grouped(rows, selected) if project_id is None or project_id in r['project_ids']]
 
     def remove_report(self, identity, expected_group):
+        return self.remove_reports([{'id': identity, 'expected_group': expected_group}])
+
+    def remove_reports(self, items):
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            result = remove_group(db, 'report', identity, expected_group, self._check_rows(db))
+            result = remove_groups(db, 'report', items, self._check_rows(db))
             db.commit()
             return result
 

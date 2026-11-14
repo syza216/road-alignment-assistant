@@ -6,7 +6,7 @@ from pydantic import Field
 from html import escape
 import json
 from design_schema import StrictModel
-from project_api import payload,safe_action,STORE as PROJECTS,project_status,RemoveRecord
+from project_api import payload,safe_action,STORE as PROJECTS,project_status,RemoveRecord,RemoveBatch
 from rule_store import STORE as RULES
 from workflow_store import STORE
 from runtime_paths import SOURCE
@@ -124,6 +124,10 @@ def install_workflow_routes(app):
                       'course_summary':assess(report)['summary']})
             return {'reports':sorted(rows,key=lambda r:r['created_at'],reverse=True),'cloud_calls':0}
         return safe_action(action)
+    @app.post('/api/report-center/remove-batch')
+    async def remove_reports(request:Request):
+        data=await payload(request,RemoveBatch)
+        return safe_action(lambda:PROJECTS.remove_reports([item.model_dump() for item in data.items]))
     @app.post('/api/report-center/{identity}/remove')
     async def remove_report(identity:str,request:Request):
         data=await payload(request,RemoveRecord)

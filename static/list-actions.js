@@ -1,6 +1,6 @@
 (() => {
   'use strict';
-  window.ListActions = function ({key, undoButton, removeUrl, restoreUrl, refresh, notify, run}) {
+  window.ListActions = function ({key, undoButton, removeUrl, batchUrl, restoreUrl, refresh, notify, run}) {
     let batch=null;
     try { batch=localStorage.getItem(key); } catch {}
     function remember(value) {
@@ -18,11 +18,16 @@
       try {await post(restoreUrl(batch));remember(null);await refresh('restore');notify('已撤销删除，记录已回到列表。');}
       finally {undoButton.disabled=false;}
     }));
-    return {remove: async row=>{
-      if(!row)return;
-      if(!confirm(`删除“${row.title}”？\n将从列表移除这一项${row.duplicate_count>1?`及其 ${row.duplicate_count-1} 份重复副本`:""}。\n原始数据、关联图纸和历史报告链接保留，可用“撤销删除”恢复。`))return;
-      const result=await post(removeUrl(row.id),{expected_group:row.group_token});
-      remember(result.batch_id);await refresh('remove');notify('已从列表删除；需要恢复时点击“撤销删除”。');
-    }};
+    async function remove(rows, many) {
+      rows=[...new Map(rows.filter(Boolean).map(row=>[row.group_token,row])).values()];
+      if(!rows.length)return;
+      const copies=rows.reduce((n,row)=>n+row.duplicate_count-1,0);
+      const title=many?`批量删除选中的 ${rows.length} 项？\n${rows.slice(0,5).map(r=>'• '+r.title).join('\n')}${rows.length>5?'\n……':''}`:`删除“${rows[0].title}”？`;
+      if(!confirm(`${title}\n将从列表移除所选项${copies?'及其 '+copies+' 份重复记录':''}。\n原始数据、关联图纸和历史报告链接保留，点击“撤销删除”可整批恢复。`)){notify('已取消删除。');return;}
+      const result=await post(many?batchUrl:removeUrl(rows[0].id),many?
+        {items:rows.map(row=>({id:row.id,expected_group:row.group_token}))}:{expected_group:rows[0].group_token});
+      remember(result.batch_id);await refresh('remove',rows);notify(`已删除 ${rows.length} 项；点击“撤销删除”可整批恢复。`);
+    }
+    return {remove:row=>remove([row],false),removeMany:rows=>remove(rows,true)};
   };
 })();

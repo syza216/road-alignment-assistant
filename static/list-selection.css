@@ -1,0 +1,12 @@
+.list-batch{margin:16px 0;border-top:1px solid #dce5eb;padding-top:12px;min-width:0}
+.list-batch>summary{cursor:pointer;font-size:12px;color:#325f78}
+.list-batch .list-batch-tools,.list-batch-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px 14px;margin:12px 0;font-size:12px}
+.list-batch-tools label{display:flex!important;align-items:center;gap:8px;margin:0!important;font-size:12px}
+.list-batch input[type=checkbox],.list-batch-tools input[type=checkbox],.list-check-cell input[type=checkbox]{width:17px!important;min-height:17px;height:17px;flex:0 0 17px;margin:0;cursor:pointer;accent-color:#087eab}
+.list-batch-items{max-height:300px;overflow:auto;margin:10px 0;border-top:1px solid #e4ebef}
+.list-batch .list-batch-item{display:flex;gap:9px;align-items:flex-start;margin:0;padding:10px 2px;border-bottom:1px solid #e4ebef;cursor:pointer;font-size:12px;line-height:1.6}
+.list-batch-item>span{min-width:0;overflow-wrap:anywhere}.list-batch-item small{display:block;font-size:10px;color:#718897;margin-top:3px}
+.list-batch-tools button.button{width:auto;margin:0;min-height:36px;padding:7px 12px;font-size:12px}
+.list-batch [data-list-delete]{color:#a3493c}.list-batch-tools [data-list-delete]{color:#a3493c}
+.list-check-cell{width:40px;text-align:center;vertical-align:middle}.list-check-cell input{display:inline-block}
+.list-batch-items:focus-visible{outline:2px solid #087eab}.list-batch input:focus-visible,.list-check-cell input:focus-visible{outline:2px solid #087eab;outline-offset:3px}

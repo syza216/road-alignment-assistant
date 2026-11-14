@@ -43,6 +43,14 @@ class RemoveRecord(StrictModel):
     expected_group: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
+class RemoveItem(RemoveRecord):
+    id: str = Field(pattern=r'^[0-9a-f]{32}$')
+
+
+class RemoveBatch(StrictModel):
+    items: list[RemoveItem] = Field(min_length=1, max_length=1000)
+
+
 class ImportFile(ExpectedRevision):
     format: Literal['json', 'csv']
     filename: str = Field(min_length=1, max_length=180)
@@ -206,6 +214,11 @@ def install_project_routes(app, load_case, store=STORE):
     @app.get('/api/projects')
     def list_projects(selected: str | None = None):
         return {'projects': safe_action(lambda: store.list(selected)), 'schema_version': 2, 'cloud_calls': 0}
+
+    @app.post('/api/projects/remove-batch')
+    async def remove_projects(request: Request):
+        data = await payload(request, RemoveBatch)
+        return safe_action(lambda: store.remove_projects([item.model_dump() for item in data.items]))
 
     @app.post('/api/projects/{project_id}/remove')
     async def remove_project(project_id: str, request: Request):

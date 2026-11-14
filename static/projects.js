@@ -12,7 +12,7 @@
   const bases={UNKNOWN:'未知',FILE_DECLARED:'文件声明',USER_RECORDED:'使用者记录',INFERRED:'程序推断',ASSUMED:'模拟假设'};
   const outcomes={MEETS:'达到规则值',BELOW_MIN:'低于规则值',ABOVE_MAX:'高于上限',NEEDS_REVIEW:'信息不足'};
   const reasons={IMPORT_JSON:'导入JSON',IMPORT_CSV:'导入CSV',IMPORT_CAD:'导入CAD参数',IMPORT_CAD_M5:'导入所选CAD路线',IMPORT_CAD_SEMANTIC:'自动读取断面参数',UPDATE_CONDITIONS:'修改条件'};
-  let project=null, schema=null, chosen=null, dirty=false, busy=false, loadSequence=0,fileSequence=0,lastResult=null,demoDraft=false,previousMode='ACTUAL',listedProjects=[];
+  let project=null, schema=null, chosen=null, dirty=false, busy=false, loadSequence=0,fileSequence=0,lastResult=null,demoDraft=false,previousMode='ACTUAL',listedProjects=[],projectBatch=null;
   const notify=(text,error=false)=>{$('project-message').textContent=text;$('project-message').classList.toggle('error',error);};
   async function api(url, data, options={}){
     const response=await fetch(url,{...options,...(data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)})});
@@ -35,7 +35,7 @@
     flow.set({step:3,title:missing.length?'补充设计条件':simulation?'演示条件已就绪，可以开始检查':'设计条件已就绪，可以开始检查',detail:missing.length?'还需填写：'+missing.map(x=>x[1]).join('、')+'。也可选择“填入模拟条件”进行方案比较。':simulation?'本次按页面中的假设条件计算，结果会明确标为条件演示。点击下方按钮保存并查看数值比较。':'点击下方按钮，保存当前条件并检查已读取的参数。',label:missing.length?'填写设计条件 →':simulation?'按模拟条件检查 →':'开始规则检查 →',action:()=>missing.length?flow.focus(missing[0][0]):$('conditions-form').requestSubmit(),secondary:{label:missing.length?'使用模拟条件':'查看已读取参数',action:()=>missing.length?$('use-demo-conditions').click():flow.focus('measurements')}});
   }
   function controls(){
-    $('create-project').disabled=busy;
+    $('create-project').disabled=busy;$('undo-project-delete').disabled=busy;projectBatch?.setBusy(busy);
     $('project-list').disabled=busy;
     $('delete-project').disabled=busy||!listedProjects.some(p=>p.id===project?.id);
     $('import-file').disabled=busy||!project||!chosen;
@@ -60,7 +60,7 @@
   function clearFile(){++fileSequence;chosen=null;$('design-file').value='';$('csv-panel').hidden=true;}
   async function reloadList(id){
     const result=await api('/api/projects'+(id?'?selected='+encodeURIComponent(id):''));
-    listedProjects=result.projects;
+    listedProjects=result.projects;projectBatch?.setRows(listedProjects);
     $('project-list').innerHTML='<option value="">选择项目…</option>'+result.projects.map(p=>`<option value="${esc(p.id)}">${esc(p.title)} · v${p.head_revision}</option>`).join('');
     if(id)$('project-list').value=id;
     return result.projects;
@@ -171,8 +171,9 @@
     renderProject(await api('/api/projects/'+id));renderCheck(view.report,view.assessment);$('check-section').scrollIntoView({block:'start'});notify('检查完成，可以查看或导出报告。');
   }
   const removal=window.ListActions({key:'removed-project-batch',undoButton:$('undo-project-delete'),
-    removeUrl:id=>'/api/projects/'+id+'/remove',restoreUrl:batch=>'/api/projects/removed/'+batch+'/restore',
-    refresh:async kind=>{if(kind==='remove')await loadProject(null);await reloadList(project?.id);controls();},notify,run:operation});
+    batchUrl:'/api/projects/remove-batch',removeUrl:id=>'/api/projects/'+id+'/remove',restoreUrl:batch=>'/api/projects/removed/'+batch+'/restore',
+    refresh:async (kind,rows=[])=>{if(kind==='remove'){projectBatch?.clear();if(rows.some(r=>r.member_ids.includes(project?.id)))await loadProject(null);}await reloadList(project?.id);controls();},notify,run:operation});
+  projectBatch=window.ListBatch($('project-batch'),{onDelete:rows=>operation(()=>removal.removeMany(rows))});
   $('delete-project').addEventListener('click',()=>operation(()=>removal.remove(listedProjects.find(p=>p.id===project?.id))));
   $('create-form').addEventListener('submit',event=>{event.preventDefault();operation(async()=>{
     const p=await api('/api/projects',{title:$('project-name').value.trim()});

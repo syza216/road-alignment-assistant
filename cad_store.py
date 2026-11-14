@@ -10,7 +10,7 @@ from retrieval_common import atomic_json,fingerprint
 from runtime_paths import RUNTIME
 from cad_geometry import CadError
 from cad_route import analyze
-from record_lists import prepare, grouped, remove_group, restore_group
+from record_lists import prepare, grouped, remove_groups, restore_group
 
 def stamp():return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds')
 def valid_id(value):
@@ -79,10 +79,12 @@ class CadStore:
         rows.sort(key=lambda r:0 if r['id']==selected else 1)
         return [r|{'reading_count':r['duplicate_count']} for r in rows[:50]]
     def remove_drawing(self,drawing_id,expected_group):
-        valid_id(drawing_id)
+        return self.remove_drawings([{'id':drawing_id,'expected_group':expected_group}])
+    def remove_drawings(self,items):
+        for item in items:valid_id(item['id'])
         with self.connect() as db:
             db.execute('BEGIN IMMEDIATE')
-            result=remove_group(db,'drawing',drawing_id,expected_group,self._drawing_rows(db))
+            result=remove_groups(db,'drawing',items,self._drawing_rows(db))
             db.commit()
             return result
     def restore_drawings(self,batch):

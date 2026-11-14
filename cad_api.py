@@ -15,7 +15,7 @@ from cad_convert import converter_info,KNOWN_DWG
 from cad_worker import recover
 from cad_import import design_from_analysis
 from project_store import ProjectStore,ProjectConflict
-from project_api import project_status,RemoveRecord
+from project_api import project_status,RemoveRecord,RemoveBatch
 from record_lists import ListConflict
 
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid',strict=True)
@@ -76,6 +76,10 @@ def install_cad_routes(app,store=STORE,project_store=None):
     def drawings(selected:str|None=None):
         recover(store)
         return act(lambda:{'drawings':store.list(selected),'cloud_calls':0})
+    @app.post('/api/cad/drawings/remove-batch')
+    async def remove_drawings(request:Request):
+        data=await payload(request,RemoveBatch)
+        return act(lambda:store.remove_drawings([item.model_dump() for item in data.items]))
     @app.post('/api/cad/drawings/{drawing_id}/remove')
     async def remove_drawing(drawing_id:str,request:Request):
         data=await payload(request,RemoveRecord)
