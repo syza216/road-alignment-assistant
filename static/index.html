@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><script src="/static/shell.js?v=0.13.0" defer></script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>CAD图纸核对 · 道路线形核对</title>
+  <link rel="stylesheet" href="/static/style.css?v=0.13.0"><link rel="stylesheet" href="/static/presentation.css?v=0.13.0">
+  <script src="/static/app.js?v=0.13.0" defer></script>
+  <script src="/static/case.js?v=0.13.0" defer></script>
+  <script src="/static/assistant.js?v=0.13.0" defer></script>
+  <script src="/static/review.js?v=0.13.0" defer></script>
+<link rel="stylesheet" href="/static/shell.css?v=0.13.0"></head>
+<body class="presentation">
+  <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects">项目数据</a><a href="/documents">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/course">设计示例</a><a href="/cad">CAD读取</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local" id="service-status">正在连接…</span></header>
+  <main>
+    <section class="tool-intro"><div><p class="eyebrow">CAD DRAWING</p><h1>图纸参数核对</h1><p>查看路线几何、选择设计速度并核对圆曲线半径。</p></div><div class="tool-tags"><span>JTG D20—2017</span><span class="tag-amber">假设条件 · 待复核</span></div></section>
+    <section class="main-case" aria-labelledby="main-case-title">
+      <div class="case-heading"><div><p class="eyebrow">DRAWING / ALIGNMENT</p><h2 id="main-case-title">本地案例 · 道路平面设计图</h2></div><span class="badge amber">实际速度未知</span></div>
+      <div id="case-message" class="case-message" role="status" aria-live="polite">正在载入图纸…</div>
+      <div id="case-content" hidden>
+        <div class="case-grid">
+          <section class="route-panel panel"><div class="preview-heading"><h3>33 段连续中心线 · 8 处圆曲线</h3><span class="preview-tag">zhix / CAD 几何</span></div>
+            <div class="route-surface"><svg id="route-svg" role="img" aria-label="本案例设计路线，8 处圆曲线可点击选择" viewBox="0 0 600 560"><g id="route-paths"></g><g id="route-labels"></g></svg></div>
+            <div class="route-facts" id="route-facts"></div><p class="case-subtle">选中圆曲线以查看对应参数。</p>
+          </section>
+          <section class="check-panel panel"><div class="section-heading"><span class="section-no">01</span><h2>核对条件</h2></div>
+            <p class="condition-warning">当前采用假设速度进行单项核对。</p>
+            <label class="condition-label" for="scenario-speed">设计速度（假设，km/h）</label>
+            <select id="scenario-speed"><option value="">未设置</option><option value="20">20</option><option value="30">30</option><option value="40">40</option><option value="60">60</option><option value="80">80</option><option value="100">100</option><option value="120">120</option></select>
+            <div class="scenario-shortcuts"><button type="button" data-scenario-speed="60">60 km/h</button><button type="button" data-scenario-speed="80">80 km/h</button></div>
+            <button id="check-case-button" type="button" class="button primary">检查8处半径</button>
+            <div class="rule-card"><div class="rule-title"><h3>采用规则</h3><span class="badge amber">待复核</span></div><p>JTG D20—2017 · 表 7.3.2<br><strong>圆曲线最小半径的一般值</strong></p><p class="rule-threshold" id="rule-threshold">先选择设计速度</p><p class="case-subtle">正常条件一般值；极限值另核。</p>
+              <details><summary>表值与出处</summary><div id="rule-values" class="rule-values"></div><p class="case-subtle" id="rule-source"></p><p class="case-subtle" id="rule-hash"></p></details>
+              <a class="evidence-link" href="/api/evidence/42" target="_blank" rel="noopener">打开规范原页 ↗ PDF 第 42 页 / 印刷第 32 页</a>
+              <details class="evidence-details"><summary>预览原页</summary><img src="/api/evidence/42" loading="lazy" alt="规范原页：表 7.3.2，包含一般值、极限值与附注"><p class="case-subtle">上下文：<a href="/api/evidence/41" target="_blank" rel="noopener">条款 7.3.2</a> · <a href="/api/evidence/43" target="_blank" rel="noopener">超高相关条件</a></p></details>
+            </div>
+          </section>
+        </div>
+        <section class="results-panel panel" aria-labelledby="case-results-title"><div class="results-heading"><div><p class="eyebrow">RADIUS CHECK</p><h2 id="case-results-title">8 处半径核对表</h2></div><button id="export-check-button" type="button" class="button secondary" disabled>导出核对记录</button></div>
+          <p id="scenario-summary" class="scenario-summary" role="status" aria-live="polite">选择速度后开始检查。</p>
+          <div class="table-scroll"><table class="case-table"><thead><tr><th>曲线 / CAD 编号</th><th>半径（推定 m）</th><th>一般值（m）</th><th>条件计算</th><th>正式审查状态</th></tr></thead><tbody id="case-results"></tbody></table></div>
+          <details class="pending-review"><summary>待核事项</summary><ul id="review-reasons"><li>实际设计速度未知，当前只使用假设速度。</li><li>米制和中心线已有图纸证据，尚未记录人工确认。</li><li>规则卡由助手整理，尚未记录人工审核。</li><li>还需确认是否适用正常情况下的一般值。</li></ul><p>范围：圆曲线半径一般值。</p></details>
+        </section>
+        <details class="advanced-panel"><summary>复核记录与正式核对</summary><section class="review-panel panel" aria-labelledby="review-title">
+          <div class="results-heading"><div><p class="eyebrow">HUMAN REVIEW / STAGE REPORT</p><h2 id="review-title">资料复核</h2></div><span id="review-ready-badge" class="badge amber">等待复核资料</span></div>
+          <p class="assistant-intro"></p>
+          <div class="review-body"><div id="review-cards" class="review-cards"></div><p id="review-source-integrity" class="case-subtle"></p>
+            <div class="review-pending-box"><h3>待核项目</h3><ul id="review-pending"><li>正在读取复核状态…</li></ul></div>
+            <details class="review-form"><summary>填写复核记录</summary>
+              <p class="condition-warning">核对资料后填写；不确定的内容可保存为草稿。</p>
+              <label class="condition-label" for="reviewer-name">实际复核人姓名</label><input id="reviewer-name" maxlength="40" placeholder="由实际核对人填写">
+              <section class="review-form-section"><h3>① 规范一般值</h3><p class="case-subtle">对照表 7.3.2：120/100/80/60/40/30/20 km/h 对应 1000/700/400/200/100/65/30 m。<a href="/api/evidence/42" target="_blank" rel="noopener">打开原页与附注 ↗</a></p>
+                <label><input id="review-rule-values" type="checkbox"> 我核对了各速度对应的一般值</label><label><input id="review-rule-units" type="checkbox"> 我核对了单位和“大于或等于”的比较方式</label><label><input id="review-rule-scope" type="checkbox"> 我核对了正常情况一般值、条件受限极限值的区别</label><label><input id="review-rule-pages" type="checkbox"> 我核对了 PDF 第42页、印刷第32页及来源</label>
+                <label class="condition-label" for="review-rule-note">复核说明 / 需要重核的原因</label><textarea id="review-rule-note" rows="2" maxlength="1000" placeholder="有疑问先记录，保留未确认"></textarea>
+                <div class="review-action-row"><button id="confirm-rule" class="button secondary human-action" disabled>记录规则复核</button><button id="recheck-rule" class="button secondary human-action" disabled>标记规则需重核</button></div>
+              </section>
+              <section class="review-form-section"><h3>② 图纸单位和中心线用途</h3><p class="case-subtle">可参考上方连续路线与桩号长度证据；文件头未声明单位的事实继续保留。</p><label><input id="review-drawing-meters" type="checkbox"> 我确认本图路线数值使用米制</label><label><input id="review-drawing-centerline" type="checkbox"> 我确认 zhix 为本图设计路线中心线</label>
+                <label class="condition-label" for="review-drawing-note">确认依据 / 需要重核的原因</label><textarea id="review-drawing-note" rows="2" maxlength="1000"></textarea>
+                <div class="review-action-row"><button id="confirm-drawing" class="button secondary human-action" disabled>记录单位与用途确认</button><button id="recheck-drawing" class="button secondary human-action" disabled>标记图纸需重核</button></div>
+              </section>
+              <section class="review-form-section"><h3>③ 真实设计条件</h3><p class="case-subtle">填写真实设计条件及资料出处。</p>
+                <label class="condition-label" for="review-actual-speed">资料中的实际设计速度（km/h）</label><select id="review-actual-speed"><option value="">未知，等待资料</option><option>20</option><option>30</option><option>40</option><option>60</option><option>80</option><option>100</option><option>120</option></select>
+                <label class="condition-label" for="review-source-kind">资料来源</label><select id="review-source-kind"><option value="">尚未提供</option><option value="TASK_SHEET">设计任务书</option><option value="DESIGN_NOTES">设计说明</option><option value="TEACHER_CONFIRMATION">人工确认记录</option><option value="OTHER_DOCUMENT">其他设计资料</option></select>
+                <label class="condition-label" for="review-source-reference">文件名称、页码或确认记录</label><textarea id="review-source-reference" rows="2" maxlength="1000" placeholder="填写资料出处"></textarea>
+                <label class="condition-label" for="review-condition-basis">本次采用的一般值条件</label><select id="review-condition-basis"><option value="UNKNOWN">尚未确认</option><option value="GENERAL_NORMAL">已核实：按正常情况的一般值核对</option><option value="RESTRICTED">条件受限，需要另核极限值（当前不支持）</option></select>
+                <label><input id="review-condition-source" type="checkbox"> 我已核对上述真实资料</label><label><input id="review-condition-actual" type="checkbox"> 填写的速度来自资料，属于真实设计条件</label><label><input id="review-condition-checked" type="checkbox"> 我已核对一般值的采用条件</label>
+                <label class="condition-label" for="review-condition-note">补充说明 / 需要重核的原因</label><textarea id="review-condition-note" rows="2" maxlength="1000"></textarea>
+                <div class="review-action-row"><button id="confirm-conditions" class="button secondary human-action" disabled>记录真实设计条件</button><button id="recheck-conditions" class="button secondary human-action" disabled>标记条件需重核</button></div>
+              </section>
+              <label class="human-attestation"><input id="review-human-attestation" type="checkbox"> 我本人完成了本次所选项目的核对，填写内容有实际依据</label>
+              <p class="case-subtle"></p>
+              <button id="save-review-draft" class="button secondary">保存草稿</button>
+            </details>
+            <div class="review-action-row"><button id="run-actual-check" class="button primary">按正式记录核对</button><button id="make-review-report" class="button secondary">生成核对报告</button></div>
+            <p id="review-message" class="qa-message" role="status" aria-live="polite"></p>
+            <div id="actual-check-result" class="actual-check-result" hidden></div>
+            <div id="review-report-links" class="review-report-links" hidden><a id="review-report-view" target="_blank" rel="noopener">查看报告 ↗</a><a id="review-report-download">下载HTML</a><a id="review-report-data">下载JSON</a></div>
+            <details class="review-history"><summary>查看复核记录历史</summary><div id="review-history-list"></div></details>
+          </div>
+        </section>
+        </details><details class="advanced-panel"><summary>规范问答</summary><section class="assistant-panel panel" aria-labelledby="assistant-title">
+          <div class="results-heading"><div><p class="eyebrow">REFERENCE SEARCH</p><h2 id="assistant-title">规范问答</h2></div><span class="badge">候选依据</span></div>
+          <p class="assistant-intro"></p>
+          <div class="assistant-body"><p id="qa-context" class="qa-context">正在载入所选对象…</p>
+            <div class="question-shortcuts"><button type="button" data-question="为什么这处半径在当前条件下得到这个结果？">解释这处半径</button><button type="button" data-question="一般值和极限值有什么区别？">一般值与极限值</button><button type="button" data-question="还缺哪些信息才能正式核对合规？">还缺哪些信息</button><button type="button" data-question="图纸没有声明单位，为什么推定为米？">米制证据</button></div>
+            <label for="evidence-question" class="condition-label">你想了解什么</label><textarea id="evidence-question" rows="3" maxlength="500" placeholder="例如：为什么低于一般值，还不能直接说设计不合规？"></textarea>
+            <div class="assistant-controls"><label class="cloud-option"><input id="use-deepseek" type="checkbox" disabled> AI补充说明（Flash）</label><span id="qa-provider-status">正在检查本机配置…</span></div>
+            <p class="case-subtle"></p>
+            <button id="load-saved-example" type="button" class="button secondary">载入已有说明（JD4 · 80km/h）</button>
+            <button id="ask-evidence-button" type="button" class="button primary">检索依据</button>
+            <p id="qa-message" class="qa-message" role="status" aria-live="polite"></p>
+            <div id="qa-answer" hidden><div class="answer-heading"><h3>结果说明</h3><span id="qa-answer-status" class="badge"></span></div><p id="qa-local-summary" class="answer-text"></p>
+              <div id="qa-ai-block" hidden><h3>AI补充说明</h3><p id="qa-ai-text" class="answer-text"></p><p id="qa-ai-citations" class="case-subtle"></p></div>
+              <p id="qa-answer-notice" class="case-subtle"></p><div class="answer-heading"><h3>引用依据</h3><span id="qa-retrieval-method" class="case-subtle"></span></div><div id="qa-sources" class="qa-sources"></div>
+              <div class="answer-footer"><span class="case-subtle">规则状态：待复核</span><button id="export-answer-button" type="button" class="button secondary" disabled>导出问答与依据 ↗</button></div>
+            </div>
+          </div>
+        </section>
+        </details>
+      </div>
+    </section>
+    <p class="case-subtle"><a class="button secondary" href="/cad">上传 DWG / DXF，选择自己的路线</a></p>
+    <details class="raw-workbench"><summary>旧版 DXF 顶层属性查看</summary><p class="case-subtle">本区保留早期读取记录。DWG和完整多段线读取请使用上方CAD工作台。</p>
+    <section class="workspace">
+      <aside class="source panel">
+        <div class="section-heading"><span class="section-no">01</span><h2>选择图纸</h2></div>
+        <label class="drop-zone" for="drawing-file" id="drop-zone"><span aria-hidden="true" class="upload-icon">↥</span><strong>打开一份 DXF</strong><span>点击选择，或将文件拖到这里</span><small>仅本机读取 · 最大 32 MB</small></label>
+        <input id="drawing-file" type="file" accept=".dxf" aria-label="选择 DXF 图纸">
+        <div id="message" class="message" role="status" aria-live="polite">旧版DXF查看区。DWG图纸请打开上方CAD工作台，可直接上传。</div>
+        <div class="file-info" id="file-info" hidden><span class="muted">当前文件</span><strong id="file-name"></strong><div class="file-metadata" id="file-metadata"></div><button class="button secondary" id="export-button" disabled>导出属性 JSON ↗</button></div>
+        <div class="scope-note"><h3>原始属性读取区</h3><p>直接读取 CAD 已有属性。这里展示文件声明与原始值，主案例的证据推断及条件核对在上方。</p><ul><li>支持普通圆弧、直线和文字属性</li><li>块、多段线等会标明暂未解析</li><li>其他图纸不会自动套用本案例解释</li></ul></div>
+      </aside>
+      <section class="drawing panel" aria-labelledby="preview-title">
+        <div class="preview-heading"><div class="section-heading"><span class="section-no">02</span><h2 id="preview-title">几何示意</h2></div><span class="preview-tag">MODEL SPACE</span></div>
+        <div class="drawing-surface" id="drawing-surface">
+          <svg id="drawing-svg" role="img" aria-label="支持对象的平面示意，点击对象查看属性" viewBox="0 0 800 500"><g id="geometry"></g></svg>
+          <div class="empty-state" id="preview-empty"><span aria-hidden="true">⌁</span><strong>等待图纸</strong><p>选择 DXF 后，在这里定位对象；<br>半径和图层会出现在右侧。</p></div>
+          <div class="drawing-axis" aria-hidden="true">↑ Y<br>└──→ X</div><span class="drawing-caption">支持对象的示意 · 不替代 CAD 原图</span>
+        </div>
+        <div class="stats"><div><span>模型空间对象</span><strong id="stat-total">—</strong></div><div><span>圆弧 ARC</span><strong id="stat-arcs">—</strong></div><div><span>文件声明单位</span><strong id="stat-unit">—</strong></div></div>
+        <div class="object-heading"><h3>对象列表 <span id="object-count"></span></h3><label for="type-filter">筛选 <select id="type-filter"><option value="ALL">全部对象</option><option value="ARC">只看圆弧 ARC</option><option value="REVIEW">需要复核</option></select></label></div>
+        <div class="layer-toolbar"><label for="layer-filter">图层 <select id="layer-filter"><option value="ALL">全部图层</option></select></label><span id="preview-scope">选择图层可以聚焦几何示意</span></div>
+        <div id="object-list" class="object-list"><p class="muted list-empty">读取后，在列表或图中选择一个对象。</p></div>
+        <p id="unsupported-note" class="unsupported-note" hidden></p>
+      </section>
+      <aside class="detail panel">
+        <div class="section-heading"><span class="section-no">03</span><h2>核对对象属性</h2></div>
+        <div id="detail-empty" class="detail-empty"><span>还未选择对象</span><p>选中后可查看原始数值、图层、编号和长度换算。</p></div>
+        <div id="detail-content" hidden><div class="entity-title"><strong id="entity-title"></strong><span class="badge" id="entity-state"></span></div><dl id="entity-fields"></dl><div id="entity-issues" class="review-note" hidden></div></div>
+        <div class="trust-note"><span class="badge amber">单位与用途</span><p>单位或用途未确认时，正式状态保留为待复核。</p></div>
+      </aside>
+    </section>
+    </details>
+    <footer><span>本地处理 · JTG D20—2017</span><span>v0.13.0</span></footer>
+  </main>
+</body>
+</html>

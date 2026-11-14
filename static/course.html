@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head><script src="/static/shell.js?v=0.13.0" defer></script>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>设计数据检查 · 道路线形核对</title>
+  <link rel="stylesheet" href="/static/style.css?v=0.13.0"><link rel="stylesheet" href="/static/course.css?v=0.13.0"><link rel="stylesheet" href="/static/presentation.css?v=0.13.0">
+  <script src="/static/course.js?v=0.13.0" defer></script>
+<link rel="stylesheet" href="/static/shell.css?v=0.13.0"></head>
+<body class="presentation">
+  <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects">项目数据</a><a href="/documents">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/course" aria-current="page">设计示例</a><a href="/cad">CAD读取</a><a href="#evaluation-panel" id="open-evaluation">评估记录</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local">本地工作台</span></header>
+  <main class="course-main">
+    <section class="tool-intro"><div><p class="eyebrow">DESIGN DATA</p><h1>路线参数检查</h1><p>载入设计数据，核对平纵线形指标并查看规范依据。</p></div><div class="tool-tags"><span>JTG D20—2017</span><span>7项指标</span><span class="tag-amber">模拟数据 · 规则待复核</span></div></section>
+    <section aria-labelledby="input-title" class="lab-workspace">
+      <div class="panel lab-input"><div class="input-heading"><span class="section-no">01</span><h2 id="input-title">设计数据</h2></div>
+        <label for="lab-sample">示例方案</label><select id="lab-sample"><option>正在载入…</option></select><p id="sample-description" class="case-subtle"></p>
+        <label for="lab-speed">设计速度（模拟，km/h）</label><select id="lab-speed"><option value="">未提供</option><option>20</option><option>30</option><option>40</option><option>60</option><option>80</option><option>100</option><option>120</option></select>
+        <label for="lab-file" class="upload-label">上传设计文件</label><input type="file" id="lab-file" accept=".json,application/json"><small>JSON · 最大256KB</small>
+        <div class="input-utilities"><a id="download-sample" class="inline-link">下载示例</a><details class="design-editor"><summary>数据详情</summary><label class="sr-label" for="lab-json">设计数据 JSON</label><textarea id="lab-json" rows="16" spellcheck="false"></textarea></details></div>
+        <button id="run-design" class="button primary" disabled>开始检查</button><p id="design-message" class="lab-message" role="status" aria-live="polite">正在连接…</p>
+      </div>
+      <div class="panel lab-results"><div class="lab-panel-heading"><div><p class="eyebrow">CHECK RESULTS</p><h2>指标核对结果</h2></div><span class="lab-pill">条件核对</span></div>
+        <div id="design-empty" class="lab-empty"><span aria-hidden="true">⌁</span><h3>等待检查</h3><p>选择方案或上传文件后，点击“开始检查”。</p></div>
+        <div id="design-result" hidden><h3 id="design-title"></h3><div id="design-summary" class="result-counts"></div><div class="lab-table-wrap"><table class="lab-table"><thead><tr><th>指标 / 对象</th><th>设计值</th><th>规则值</th><th>结果</th><th>依据</th></tr></thead><tbody id="design-rows"></tbody></table></div><div id="design-report-links" class="lab-report-links"></div></div>
+      </div>
+    </section>
+    <section class="panel lab-search" aria-labelledby="search-title"><div class="search-heading"><div><p class="eyebrow">STANDARD REFERENCE</p><h2 id="search-title">规范依据</h2></div><span class="lab-pill"><span id="chunk-count">14</span> 条候选片段</span></div><div class="search-controls"><label class="sr-label" for="lab-question">规范问题</label><input id="lab-question" maxlength="400" placeholder="输入指标名称或规范问题" value="凸形竖曲线半径"><button id="lab-ask" class="button secondary">检索依据</button></div><p id="search-message" class="lab-message" role="status" aria-live="polite"></p><div id="lab-sources" class="lab-sources"></div></section>
+    <details class="panel lab-evaluation" id="evaluation-panel"><summary><span>评估与策略记录</span><small>固定案例 · 版本与回退</small></summary><div class="lab-experiment">
+      <div class="lab-panel-heading"><h2>评估结果</h2><span class="lab-pill">固定仿真集</span></div>
+      <div class="experiment-actions"><button id="run-experiment" class="button primary">运行评估</button><button id="rollback-strategy" class="button secondary" disabled>恢复上一策略</button></div>
+      <p id="experiment-message" class="lab-message" role="status" aria-live="polite"></p><p id="active-strategy" class="strategy-current"></p>
+      <div id="experiment-result" hidden><div id="experiment-metrics" class="experiment-metrics"></div><div id="evidence-progress" class="evidence-progress"></div><div id="experiment-report-links" class="lab-report-links"></div><details><summary>评价明细</summary><div id="experiment-detail"></div></details></div>
+      <details class="strategy-history"><summary>策略历史</summary><div id="strategy-history"></div></details>
+      <p class="lab-footnote">评价范围：固定仿真案例的一致性与证据完整性；规则和预期标签待独立复核。</p>
+    </div></details>
+    <footer><span>本地处理 · 模拟条件核对</span><span>v0.13.0</span></footer>
+  </main>
+</body>
+</html>

@@ -1,0 +1,145 @@
+"""Append-only project revisions and check snapshots in a private SQLite DB."""
+from contextlib import contextmanager
+from datetime import datetime, timedelta, timezone
+import json
+from pathlib import Path
+import sqlite3
+from uuid import uuid4
+
+from design_schema import normalize_design, digest
+
+
+class ProjectConflict(ValueError):
+    pass
+
+
+def now():
+    return datetime.now(timezone(timedelta(hours=8), name='Asia/Shanghai')).isoformat(timespec='seconds')
+
+
+def encoded(value):
+    return json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(',', ':'))
+
+
+class ProjectStore:
+    def __init__(self, root):
+        self.root = Path(root)
+
+    @contextmanager
+    def connect(self):
+        self.root.mkdir(parents=True, exist_ok=True)
+        db = sqlite3.connect(self.root / 'projects.sqlite3', timeout=10)
+        db.row_factory = sqlite3.Row
+        try:
+            db.execute('PRAGMA foreign_keys=ON')
+            db.executescript('''
+                CREATE TABLE IF NOT EXISTS projects (
+                    id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL,
+                    head_revision INTEGER NOT NULL DEFAULT 0, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                CREATE TABLE IF NOT EXISTS revisions (
+                    project_id TEXT NOT NULL REFERENCES projects(id), number INTEGER NOT NULL,
+                    content_sha256 TEXT NOT NULL, normalized_json TEXT NOT NULL,
+                    import_meta_json TEXT NOT NULL, reason TEXT NOT NULL, created_at TEXT NOT NULL,
+                    PRIMARY KEY(project_id,number));
+                CREATE TABLE IF NOT EXISTS checks (
+                    id TEXT PRIMARY KEY, project_id TEXT NOT NULL, revision INTEGER NOT NULL,
+                    content_sha256 TEXT NOT NULL, catalog_sha256 TEXT NOT NULL,
+                    report_json TEXT NOT NULL, created_at TEXT NOT NULL,
+                    FOREIGN KEY(project_id,revision) REFERENCES revisions(project_id,number));
+            ''')
+            yield db
+        finally:
+            db.close()
+
+    def create(self, title, description=''):
+        title = title.strip()
+        if not title or len(title) > 120 or len(description) > 1200:
+            raise ValueError('项目名称1～120字，说明最多1200字。')
+        identity, stamp = uuid4().hex, now()
+        with self.connect() as db:
+            db.execute('INSERT INTO projects VALUES(?,?,?,?,?,?)', (identity, title, description, 0, stamp, stamp))
+            db.commit()
+        return self.get(identity)
+
+    def list(self):
+        with self.connect() as db:
+            return [dict(r) for r in db.execute('SELECT * FROM projects ORDER BY updated_at DESC,rowid DESC')]
+
+    def get(self, project_id):
+        with self.connect() as db:
+            p = db.execute('SELECT * FROM projects WHERE id=?', (project_id,)).fetchone()
+            if p is None:
+                raise KeyError('项目不存在。')
+            result = dict(p)
+            revisions = db.execute('SELECT number,content_sha256,reason,created_at FROM revisions WHERE project_id=? ORDER BY number DESC', (project_id,)).fetchall()
+            result['revisions'] = [dict(r) for r in revisions]
+            row = db.execute('SELECT * FROM revisions WHERE project_id=? AND number=?', (project_id, p['head_revision'])).fetchone()
+            result['current'] = json.loads(row['normalized_json']) if row else None
+            if result['current'] and normalize_design(result['current']['design']) != result['current']:
+                raise ValueError('数据版本或派生值不一致，停止使用。')
+            result['import_meta'] = json.loads(row['import_meta_json']) if row else None
+            result['checks'] = [dict(r) for r in db.execute('SELECT id,revision,content_sha256,catalog_sha256,created_at FROM checks WHERE project_id=? ORDER BY rowid DESC', (project_id,))]
+            return result
+
+    def save_revision(self, project_id, expected_revision, normalized, import_meta, reason):
+        # Recompute derived values and content hash rather than trusting the caller.
+        fresh = normalize_design(normalized['design'])
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            p = db.execute('SELECT head_revision FROM projects WHERE id=?', (project_id,)).fetchone()
+            if p is None:
+                raise KeyError('项目不存在。')
+            if p['head_revision'] != expected_revision:
+                raise ProjectConflict('项目已被其他操作更新，请刷新后重试。')
+            previous = db.execute('SELECT content_sha256 FROM revisions WHERE project_id=? AND number=?', (project_id, expected_revision)).fetchone()
+            if previous and previous['content_sha256'] == fresh['content_sha256']:
+                db.commit()
+                return {'revision': expected_revision, 'changed': False}
+            revision, stamp = expected_revision + 1, now()
+            db.execute('INSERT INTO revisions VALUES(?,?,?,?,?,?,?)',
+                (project_id, revision, fresh['content_sha256'], encoded(fresh), encoded(import_meta), reason, stamp))
+            db.execute('UPDATE projects SET head_revision=?,updated_at=? WHERE id=?', (revision, stamp, project_id))
+            db.commit()
+        return {'revision': revision, 'changed': True}
+
+    def revision(self, project_id, number=None):
+        with self.connect() as db:
+            if number is None:
+                p = db.execute('SELECT head_revision FROM projects WHERE id=?', (project_id,)).fetchone()
+                if p is None:
+                    raise KeyError('项目不存在。')
+                number = p['head_revision']
+            row = db.execute('SELECT normalized_json FROM revisions WHERE project_id=? AND number=?', (project_id, number)).fetchone()
+            if row is None:
+                raise KeyError('没有这份数据版本。')
+            result = json.loads(row['normalized_json'])
+            if normalize_design(result['design']) != result:
+                raise ValueError('数据版本摘要不一致，停止使用。')
+            return number, result
+
+    def save_check(self, project_id, expected_revision, report):
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            p = db.execute('SELECT head_revision FROM projects WHERE id=?', (project_id,)).fetchone()
+            if p is None:
+                raise KeyError('项目不存在。')
+            if p['head_revision'] != expected_revision:
+                raise ProjectConflict('检查过程中数据已更新，请基于新版本重新检查。')
+            rev = db.execute('SELECT content_sha256 FROM revisions WHERE project_id=? AND number=?', (project_id, expected_revision)).fetchone()
+            if not rev or report['data_sha256'] != rev['content_sha256']:
+                raise ProjectConflict('检查结果与数据摘要不匹配。')
+            db.execute('INSERT INTO checks VALUES(?,?,?,?,?,?,?)',
+                (report['id'], project_id, expected_revision, report['data_sha256'], report['catalog_sha256'], encoded(report), report['created_at']))
+            db.commit()
+
+    def report(self, report_id):
+        with self.connect() as db:
+            row = db.execute('SELECT report_json FROM checks WHERE id=?', (report_id,)).fetchone()
+            if row is None:
+                raise KeyError('检查报告不存在。')
+            report = json.loads(row['report_json'])
+            if 'report_sha256' in report or 'replay_input' in report:
+                body = {k: v for k, v in report.items() if k != 'report_sha256'}
+                if digest(body) != report.get('report_sha256'):
+                    raise ValueError('报告完整性校验失败，停止展示或导出。')
+            return report

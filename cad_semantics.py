@@ -1,0 +1,339 @@
+"""Local, evidence-based annotation readers. No case names, handles or fixed coordinates.
+
+Drawing coordinates locate annotations only. Engineering values come from labels,
+attribute groups and dimension overrides, never from the plotting scale.
+"""
+from collections import defaultdict, Counter
+from hashlib import sha256
+import math
+import re
+import unicodedata
+
+from cad_geometry import load, walk, text_record, TEXT
+from design_schema import normalize_design
+
+VERSION = 'drawing-semantics-1'
+NUM = r'[+-]?\d+(?:\.\d+)?'
+STATION = re.compile(r'(?P<route>[A-Z0-9]*?)K(?P<km>\d+)\+(?P<m>\d+(?:\.\d+)?)', re.I)
+
+
+def clean(text):
+    return re.sub(r'\s+', '', unicodedata.normalize('NFKC', text)).replace('−', '-').replace('～', '~')
+
+
+def station(text):
+    m = STATION.fullmatch(re.sub(r'^(?:桩号|里程|station)[=:]?', '', clean(text), flags=re.I))
+    return (m['route'].upper(), int(m['km'])*1000+float(m['m'])) if m else None
+
+
+def pos(t): return t['insert_wcs'][:2]
+def height(t): return max(t['height_raw'], 1e-8)
+def evidence(t):
+    return {k: t[k] for k in ('text', 'source_path', 'layer', 'insert_wcs')}
+
+
+def classify(inv):
+    strings = [clean(t.get('tag',''))+' '+clean(t['text']) for t in inv['texts'] if t['visible']]
+    joined = '\n'.join(strings)
+    if re.search(r'(左右?路基宽|左路基宽|右路基宽|填方面积|挖方面积|leftwidth|rightwidth|cutarea|fillarea)', joined, re.I):
+        return 'SECTIONS'
+    if re.search(r'坡度.*坡长|纵断面|竖曲线|纵坡|grade.*length', joined, re.I): return 'PROFILE'
+    if re.search(r'标准横断面|横断面|行车道|硬路肩', joined): return 'STANDARD'
+    return 'UNKNOWN'
+
+
+def check(kind, label, actual, expected, tolerance, refs):
+    ok = abs(actual-expected) <= tolerance
+    return {'kind':kind, 'label':label, 'actual':round(actual, 6),
+            'expected':round(expected, 6), 'tolerance':tolerance,
+            'status':'PASS' if ok else 'FAIL', 'evidence':refs}
+
+
+def profile(texts, unit):
+    """Find labelled grade/length bands, including split-sheet total annotations."""
+    headers = [t for t in texts if re.search(r'坡度.*坡长|纵坡.*坡长|grade.*length', clean(t['text']), re.I)]
+    portions = []; issues = []; checks = []
+    for header in headers:
+        x, y = pos(header); h = height(header)
+        next_x = min([pos(t)[0] for t in headers if pos(t)[0]>x+h and abs(pos(t)[1]-y)<2*h] or [float('inf')])
+        band = [t for t in texts if x+2*h < pos(t)[0] < next_x and abs(pos(t)[1]-y)<3*h]
+        grades = [t for t in band if .45*h < pos(t)[1]-y < 2*h and re.fullmatch(NUM+r'%?', clean(t['text']))]
+        lengths = [t for t in band if .45*h < y-pos(t)[1] < 2*h and re.fullmatch(NUM+r'(?:\('+NUM+r'\))?(?:m)?', clean(t['text']))]
+        used = set()
+        for g in sorted(grades, key=lambda t:pos(t)[0]):
+            candidates = sorted((t for t in lengths if tuple(t['source_path']) not in used), key=lambda t:abs(pos(t)[0]-pos(g)[0]))
+            if not candidates or abs(pos(candidates[0])[0]-pos(g)[0])>12*h:
+                issues.append('坡度 '+g['text']+' 未找到对应坡长。'); continue
+            length = candidates[0]; used.add(tuple(length['source_path']))
+            nums = re.findall(NUM, clean(length['text'])); part = float(nums[0]); total = float(nums[-1])
+            if not (0<part<=total and abs(float(clean(g['text']).rstrip('%')))<=100): continue
+            portions.append({'grade_pct':float(clean(g['text']).rstrip('%')), 'part':part, 'length':total,
+                             'split':len(nums)>1, 'x':pos(g)[0], 'y':y, 'h':h,
+                             'evidence':[evidence(g),evidence(length),evidence(header)]})
+    # Group page rows top-to-bottom, then left-to-right. Never depend on entity order.
+    portions.sort(key=lambda p:(-round(p['y']/max(p['h']*4,1e-8)), p['x']))
+    grades=[]
+    for p in portions:
+        if (grades and p['split'] and grades[-1]['split'] and p['grade_pct']==grades[-1]['grade_pct']
+                and p['length']==grades[-1]['length'] and grades[-1]['part_sum']<p['length']-.02):
+            grades[-1]['part_sum']+=p['part']; grades[-1]['evidence']+=p['evidence']; grades[-1]['xs'].append(p['x'])
+        else:
+            grades.append({**p, 'part_sum':p['part'], 'xs':[p['x']]})
+    for i,g in enumerate(grades):
+        g['id']='G'+str(i+1)
+        if g['split']:
+            checks.append(check('ANNOTATION',g['id']+' 跨页坡长分段之和',g['part_sum'],g['length'],.03,g['evidence']))
+    # Explicit labelled records support other exporters without the grade/length table layout.
+    if not grades:
+        for t in sorted(texts,key=lambda t:(-pos(t)[1],pos(t)[0])):
+            s=clean(t['text']); g=re.search(r'(?:纵坡|坡度|grade|i)[=:]('+NUM+r')%',s,re.I)
+            length=re.search(r'(?:坡长|length|L)[=:]('+NUM+r')',s,re.I)
+            if g and length and float(length[1])>0:
+                grades.append({'id':'G'+str(len(grades)+1),'grade_pct':float(g[1]),'length':float(length[1]),
+                               'xs':[pos(t)[0]],'x':pos(t)[0],'y':pos(t)[1],'h':height(t),'evidence':[evidence(t)]})
+    curves=[]
+    for t in texts:
+        s=clean(t['text'])
+        # Require R and T (or explicit vertical-curve wording); horizontal R/Ls is excluded.
+        r=re.search(r'(?:R|半径)[=:\-]('+NUM+r')',s,re.I)
+        tangent=re.search(r'(?:T|切线长)[=:\-]('+NUM+r')',s,re.I)
+        explicit_length=re.search(r'(?:L|曲线长)[=:\-]('+NUM+r')',s,re.I)
+        vertical_label=bool(re.search(r'竖曲线|凸|凹|crest|sag|vertical',s,re.I))
+        if not r or float(r[1])<=0:continue
+        if tangent:tv=float(tangent[1])
+        elif vertical_label and explicit_length:tv=float(explicit_length[1])/2
+        else:continue
+        if tv<=0:continue
+        radius=float(r[1]); x=pos(t)[0]
+        pairs=[]
+        for a,b in zip(grades,grades[1:]):
+            # A PVI annotation lies between the centres of its adjacent slope labels.
+            left=max(a['xs']); right=min(b['xs']); pad=8*height(t)
+            if left-pad<=x<=right+pad:
+                pairs.append((abs(x-(left+right)/2),a,b))
+        pairs.sort(key=lambda p:p[0]); shape=None; refs=[evidence(t)]; delta=None
+        if '凸' in s or re.search('crest',s,re.I):shape='crest_radius'
+        if '凹' in s or re.search('sag',s,re.I):shape='sag_radius'
+        if pairs and (len(pairs)==1 or pairs[1][0]-pairs[0][0]>2*height(t)):
+            _,a,b=pairs[0];delta=b['grade_pct']-a['grade_pct']
+            inferred='sag_radius' if delta>0 else 'crest_radius' if delta<0 else None
+            if shape and inferred!=shape:issues.append('竖曲线类型标注与相邻坡度变化矛盾：'+t['text']);shape=None
+            else:shape=inferred
+            refs+=a['evidence'][:2]+b['evidence'][:2]
+        length=2*tv
+        row={'id':'V'+str(len(curves)+1),'radius':radius,'tangent':tv,'length':length,'metric':shape,'evidence':refs}
+        if delta is not None:
+            checks.append(check('GEOMETRIC_IDENTITY',row['id']+' L=R×纵坡差（小坡度抛物线近似）',length,radius*abs(delta)/100,
+                                max(.03,radius*.00011),refs))
+        if shape is None:issues.append(row['id']+' 已提取R/T，但不能唯一确定凸形或凹形。')
+        curves.append(row)
+    return {'grades':grades,'vertical_curves':curves,'checks':checks,'issues':issues}
+
+
+FIELDS={
+ 'left_width':r'(?:左路基宽|左幅宽|leftwidth)',
+ 'right_width':r'(?:右路基宽|右幅宽|rightwidth)',
+ 'total_width':r'(?:路基总宽|路基宽度|总宽|totalwidth)',
+ 'design_elevation':r'(?:设计高程|设计标高|designelevation)',
+ 'ground_elevation':r'(?:地面高程|地面标高|groundelevation)',
+ 'cut_area':r'(?:挖方面积|挖方断面积|cutarea)',
+ 'fill_area':r'(?:填方面积|填方断面积|fillarea)',
+ 'fill_height':r'(?:填方高|填高|fillheight)',
+ 'cut_depth':r'(?:挖方深|挖深|cutdepth)',
+ 'left_crossfall':r'(?:左横坡|左侧横坡|leftcrossfall)',
+ 'right_crossfall':r'(?:右横坡|右侧横坡|rightcrossfall)',
+}
+
+
+def field_value(t):
+    # Attributes may encode the name in TAG and only the number in TEXT.
+    for s in [clean(t['text']),clean(t.get('tag',''))+'='+clean(t['text'])]:
+        for key,pattern in FIELDS.items():
+            m=re.fullmatch(pattern+r'(?:\([^)]*\))?[=:]?('+NUM+r')(m2|m²|cm|mm|m|%)?',s,re.I)
+            if m:return key,float(m[1]),m[2]
+    return None
+
+
+def sections(texts, length_unit, targets, max_gap):
+    groups=defaultdict(list); loose=[]; anchors=[]
+    for t in texts:
+        if t['type']=='ATTRIB' and 'ATTRIB' in t['source_path']:
+            groups[tuple(t['source_path'][:t['source_path'].index('ATTRIB')])].append(t)
+        else:loose.append(t)
+    # Exploded copies and alternate CAD exporters: cluster by nearby station label.
+    for t in loose:
+        if station(t['text']):anchors.append(t)
+    for t in loose:
+        if not field_value(t):continue
+        near=sorted(anchors,key=lambda a:math.dist(pos(a),pos(t)))
+        if near and math.dist(pos(near[0]),pos(t))<=35*max(height(t),height(near[0])):
+            if len(near)>1 and math.dist(pos(near[1]),pos(t))<1.15*math.dist(pos(near[0]),pos(t)):continue
+            key=tuple(near[0]['source_path']);groups[key].append(t)
+            if near[0] not in groups[key]:groups[key].append(near[0])
+    factor={'m':1.,'cm':.01,'mm':.001}[length_unit]; rows=[]; issues=[]; checks=[]
+    for group in groups.values():
+        ss=[(t,station(t['text'])) for t in group if station(t['text'])]
+        if len(ss)!=1:continue
+        st,(route,chainage)=ss[0]; values={}; refs=[evidence(st)];conflicts=[]
+        for t in group:
+            fv=field_value(t)
+            if not fv:continue
+            key,value,explicit=fv
+            f={'m':1.,'cm':.01,'mm':.001,'m2':1.,'m²':1.}.get(explicit,factor)
+            if key.endswith('area'):f=1. if explicit in ('m2','m²') else factor**2
+            if key.endswith('crossfall'):f=1.
+            value*=f
+            if key in values and abs(values[key]-value)>1e-8:conflicts.append(key)
+            values[key]=value;refs.append(evidence(t))
+        if not values:continue
+        for key in conflicts:values.pop(key,None);issues.append(st['text']+' 的 '+key+' 有冲突标注，未采用。')
+        row={'station':st['text'],'route':route,'chainage':chainage,'values':values,'evidence':refs}
+        if 'left_width' in values and 'right_width' in values:
+            summed=values['left_width']+values['right_width'];row['width_sum']=summed
+            checks.append({'kind':'DATA_VALIDITY','label':st['text']+' 左右路基宽为正',
+                'actual':min(values['left_width'],values['right_width']),'expected':'>0',
+                'status':'PASS' if min(values['left_width'],values['right_width'])>0 else 'FAIL','evidence':refs})
+            if 'total_width' in values:checks.append(check('ANNOTATION',st['text']+' 左右宽度之和',summed,values['total_width'],.02,refs))
+            if targets.get('width') is not None:checks.append(check('PROJECT_TARGET',st['text']+' 路基总宽',summed,targets['width'],.02,refs))
+        for side in ('left','right'):
+            key=side+'_crossfall'
+            if key in values and targets.get('crossfall') is not None:
+                checks.append(check('PROJECT_TARGET',st['text']+' '+('左' if side=='left' else '右')+'横坡',abs(values[key]),targets['crossfall'],.05,refs))
+        for key,value in values.items():
+            if key.endswith(('width','area','height','depth')) and value<0:
+                checks.append({'kind':'DATA_VALIDITY','label':st['text']+' '+key+' 非负检查','actual':value,'expected':'>=0','status':'FAIL','evidence':refs})
+        if all(k in values for k in ('design_elevation','ground_elevation')):
+            signed=values.get('fill_height',0)-values.get('cut_depth',0)
+            if 'fill_height' in values or 'cut_depth' in values:
+                checks.append(check('ANNOTATION',st['text']+' 高程差与填挖高度',values['design_elevation']-values['ground_elevation'],signed,.03,refs))
+        rows.append(row)
+    rows.sort(key=lambda r:(r['route'],r['chainage']))
+    # Side-slope labels are useful evidence, but do not imply soil type or side.
+    slope_labels=[]
+    for t in texts:
+        s=clean(t['text']);ratio=re.fullmatch(r'1:('+NUM+r')',s)
+        if not ratio or float(ratio[1])<=0 or not rows:continue
+        ordered=sorted(rows,key=lambda r:math.dist(r['evidence'][0]['insert_wcs'][:2],pos(t)))
+        distance=lambda r:math.dist(r['evidence'][0]['insert_wcs'][:2],pos(t))
+        if distance(ordered[0])>40*height(t):continue
+        if len(ordered)>1 and distance(ordered[1])<=1.2*distance(ordered[0]):continue
+        slope_labels.append({'station':ordered[0]['station'],'ratio':float(ratio[1]),'evidence':[evidence(t)],
+                             'association':'按唯一近邻桩号关联，未判定左右侧或土质'})
+    counts=Counter((r['route'],r['chainage']) for r in rows)
+    duplicates={key for key,n in counts.items() if n>1}
+    if duplicates:issues.append('存在重复桩号；相关区间不计入土方估算，请区分路线或重复图幅。')
+    intervals=[]; skipped=[]
+    for a,b in zip(rows,rows[1:]):
+        gap=b['chainage']-a['chainage']
+        if a['route']!=b['route']:continue
+        if gap<=0 or gap>max_gap or (a['route'],a['chainage']) in duplicates or (b['route'],b['chainage']) in duplicates:
+            skipped.append({'from':a['station'],'to':b['station'],'reason':'重复桩号、非递增或间隔超过设置上限'});continue
+        volumes={}
+        for k in ('cut_area','fill_area'):
+            if k in a['values'] and k in b['values'] and min(a['values'][k],b['values'][k])>=0:
+                volumes[k.replace('area','volume')]=(a['values'][k]+b['values'][k])/2*gap
+        if volumes:intervals.append({'from':a['station'],'to':b['station'],'length_m':gap,**volumes})
+    return {'sections':rows,'side_slopes':slope_labels,'checks':checks,'issues':issues,'earthwork':{'method':'相邻断面平均面积法；仅对已标注面积估算，未重算图形面积、扣除构造物或处理断链。',
+            'intervals':intervals,'skipped':skipped,'cut_m3':sum(x.get('cut_volume',0) for x in intervals),
+            'fill_m3':sum(x.get('fill_volume',0) for x in intervals),'max_gap_m':max_gap}}
+
+
+def standard(path,texts,unit,targets):
+    """Use DIMENSION text override/linear factor, not its raw plotted length."""
+    rows=[];checks=[];issues=[]
+    notes=[t for t in texts if re.search(r'(?:以|为)(cm|mm|m|厘米|毫米|米)(?:为)?单位',clean(t['text']))]
+    units=[]
+    for t in notes:
+        u=re.search(r'(?:以|为)(cm|mm|m|厘米|毫米|米)(?:为)?单位',clean(t['text']))[1]
+        units.append({'厘米':'cm','毫米':'mm','米':'m'}.get(u,u))
+    actual=units[0] if units and len(set(units))==1 else unit
+    if len(set(units))>1:issues.append('图中有多种尺寸单位说明，未统一推定；使用界面选择的标注单位。')
+    factor={'m':1.,'cm':.01,'mm':.001}[actual]
+    labels=[t for t in texts if clean(t['text']) in ('行车道','车道','硬路肩','土路肩','路基','中央分隔带','边沟')]
+    for t in texts:
+        m=re.fullmatch('('+NUM+r')%',clean(t['text']))
+        if not m:continue
+        near=sorted(labels,key=lambda p:math.dist(pos(p),pos(t)))
+        label=near[0]['text'] if near and math.dist(pos(near[0]),pos(t))<12*height(t) else '未关联部位'
+        row={'kind':'CROSSFALL','label':label,'value':float(m[1]),'unit':'%','evidence':[evidence(t)]}
+        if label!='未关联部位':row['evidence'].append(evidence(near[0]))
+        rows.append(row)
+        if targets.get('crossfall') is not None and label in ('行车道','车道'):
+            checks.append(check('PROJECT_TARGET',label+'横坡',abs(float(m[1])),targets['crossfall'],.05,row['evidence']))
+    for item in walk(load(path)):
+        e=item['entity']
+        if not item['visible'] or e.dxftype()!='DIMENSION' or (e.dxf.dimtype&15) not in (0,1):continue
+        override=e.dxf.get('text','').strip();value=None;method='尺寸实体×DIMLFAC'
+        if override and override!='<>':
+            m=re.fullmatch(NUM,clean(override))
+            if not m:continue
+            value=float(m[0]);method='尺寸文字覆盖值'
+        else:
+            try:value=float(e.get_measurement())*float(e.override().get('dimlfac',1.))
+            except (ValueError,TypeError,AttributeError):continue
+        if not math.isfinite(value) or value<=0:continue
+        p=list(item['matrix'].transform(e.dxf.defpoint));near=sorted(labels,key=lambda t:math.dist(pos(t),p[:2]))
+        # A dimension can span several lanes/shoulders. Nearest text is not its role.
+        label='尺寸标注'
+        refs=[{'text':override or str(value),'source_path':item['path'],'layer':item['layer'],'insert_wcs':list(p),'method':method}]
+        rows.append({'kind':'DIMENSION','label':label,'value':value*factor,'unit':'m','evidence':refs})
+    return {'standard_parameters':rows,'checks':checks,'issues':issues,'dimension_unit':actual,
+            'unit_evidence':[evidence(t) for t in notes]}
+
+
+def analyze(path,inv,filename,source_sha,kind='AUTO',annotation_unit='m',targets=None,max_gap=100.):
+    detected=classify(inv);kind=detected if kind=='AUTO' else kind
+    texts=[t for t in inv['texts'] if t['visible'] and not t.get('text_truncated')]
+    result={'version':VERSION,'kind':kind,'detected':detected,'filename':filename,'source_sha256':source_sha,
+            'dxf_sha256':inv['source']['dxf_sha256'],'annotation_unit':annotation_unit,'cloud_calls':0,
+            'checks':[],'issues':[],'measurements':[]}
+    targets=targets or {}
+    if kind=='PROFILE':
+        parsed=profile(texts,annotation_unit);result.update(parsed)
+        factor={'m':1.,'cm':.01,'mm':.001}[annotation_unit]
+        def measure(identity,metric,value,refs,unit='m',**extra):
+            return {'id':identity,'metric':metric,'value':value,'unit':unit,'evidence':refs,**extra}
+        for g in parsed['grades']:
+            result['measurements'] += [measure(g['id']+'.grade','max_grade',g['grade_pct'],g['evidence'],'%'),
+                measure(g['id']+'.length','min_grade_length',g['length']*factor,g['evidence'])]
+        for c in parsed['vertical_curves']:
+            if c['metric']:result['measurements'].append(measure(c['id']+'.radius',c['metric'],c['radius']*factor,c['evidence']))
+            result['measurements'].append(measure(c['id']+'.length','vertical_curve_length',c['length']*factor,c['evidence']))
+        # A failed internal identity must be visible before normative checking.
+        failed={c['label'].split()[0] for c in parsed['checks'] if c['status']=='FAIL'}
+        result['measurements']=[m for m in result['measurements'] if m['id'].split('.')[0] not in failed]
+    elif kind=='SECTIONS':result.update(sections(texts,annotation_unit,targets,max_gap))
+    elif kind=='STANDARD':result.update(standard(path,texts,annotation_unit,targets))
+    else:result['issues'].append('未找到支持的断面标注结构。平面路线请使用几何选择；扫描图或已炸成线条的文字不能按文字属性读取。')
+    result['targets']=targets
+    if kind=='SECTIONS' and result.get('sections'):
+        coverage={k:sum(k in row['values'] for row in result['sections']) for k in FIELDS}
+        result['field_coverage']=coverage
+        if not coverage['left_crossfall'] and not coverage['right_crossfall']:
+            result['issues'].append('未找到逐桩横坡标注，当前不从无用途标识的折线猜测路面横坡；标准横断面可单独读取百分比标注。')
+        if len({round(s['width_sum'],3) for s in result['sections'] if 'width_sum' in s})>1:
+            result['issues'].append('各桩号路基宽度不同，可能包含加宽或变宽段。统一宽度目标仅用于找出差异，不据此认定变宽段不合规。')
+    result['summary']={'measurements':len(result['measurements']),'sections':len(result.get('sections',[])),
+        'standard_parameters':len(result.get('standard_parameters',[])),
+        'checks':dict(Counter(c['status'] for c in result['checks']))}
+    return result
+
+
+def to_design(result,ordinary_slopes=False):
+    if not result['measurements']:raise ValueError('当前结果没有可送入线形规则检查的指标；横断面结果请在本页查看和导出。')
+    if len(result['measurements'])>200:raise ValueError('本图超过200个规则指标，请按图幅拆分上传。')
+    measurements=[]
+    for row in result['measurements']:
+        ref=row['evidence'][0];note='自动读取断面标注；标注长度单位按本次界面设置；'+ref['text']
+        measurements.append({'id':row['id'],'metric':row['metric'],'value':row['value'],'unit':row['unit'],
+            'unit_basis':{'kind':'USER_RECORDED','evidence_ref':note},
+            'source':{'kind':'CAD','file_name':result['filename'],'sha256':result['source_sha256'],
+                      'entity_path':ref['source_path'],'role_basis':{'kind':'INFERRED','evidence_ref':note}}})
+        if row['metric']=='min_grade_length' and ordinary_slopes:
+            measurements[-1]['grade_segment_kind']='ORDINARY'
+            measurements[-1]['source']['role_basis']={'kind':'USER_RECORDED','evidence_ref':'本次导入选择按普通独立坡段检查；'+note}
+    return normalize_design({'schema_version':2,'case_id':'sections-'+result['source_sha256'][:20],
+        'title':result['filename'][:120],'description':'自动提取纵断面标注，详细推导与源对象保存在CAD读取记录。',
+        'mode':'ACTUAL','conditions':{'length_unit':'m'},
+        'provenance':{'conditions.length_unit':{'kind':'USER_RECORDED','evidence_ref':'本次标注单位设置并换算为米'}},
+        'measurements':measurements})

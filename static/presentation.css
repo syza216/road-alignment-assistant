@@ -1,0 +1,98 @@
+/* Presentation shell shared by the CAD and structured-design workspaces. */
+.presentation{background:#f3f5f7;color:#213444;font-size:14px}
+.tool-header{min-height:86px;padding:0 4%;display:flex;align-items:center;gap:36px;border-bottom:1px solid #dce4e9;background:#fff}
+.tool-brand{display:flex;align-items:center;gap:12px;text-decoration:none;color:#213444;flex-shrink:0}
+.tool-symbol{display:grid;place-items:center;width:40px;height:40px;border:1px solid #b8d0dc;color:#087eab;font-size:33px;line-height:1}
+.tool-brand strong{display:block;font-size:18px;letter-spacing:.5px}
+.tool-brand small{display:block;color:#8395a2;font:9px/1.7 Consolas,monospace;letter-spacing:1.5px}
+.tool-nav{display:flex;align-self:stretch;gap:30px;align-items:stretch}
+.tool-nav{min-width:0;overflow-x:auto}
+.tool-nav a{display:flex;align-items:center;text-decoration:none;font-size:13px;color:#6a7e8d;border-bottom:2px solid transparent;padding:2px 0 0;white-space:nowrap}
+.tool-nav a[aria-current]{color:#087eab;border-color:#087eab;font-weight:600}
+.tool-nav a:hover{color:#087eab}
+.tool-local{margin-left:auto;font-size:11px;color:#6e8390;white-space:nowrap}
+.tool-local:before{content:'';display:inline-block;width:6px;height:6px;background:#40917d;margin-right:7px;border-radius:50%}
+.presentation main{max-width:1480px;padding:30px 4% 22px}
+.tool-intro{display:flex;align-items:center;justify-content:space-between;gap:24px;margin-bottom:24px}
+.tool-intro .eyebrow{font-size:10px;margin-bottom:8px;letter-spacing:1.7px}
+.tool-intro h1{font-size:28px;letter-spacing:.5px;margin-bottom:9px}
+.tool-intro p:last-child{font-size:13px;margin:0;color:#728492}
+.tool-tags{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:7px}
+.tool-tags span{background:#edf3f6;border:1px solid #d6e3e9;padding:5px 9px;color:#5b7484;font-size:11px;white-space:nowrap}
+.tool-tags .tag-amber{background:#fff7e9;border-color:#eadac1;color:#94723c}
+.presentation .panel{border-color:#dce4e9}
+.presentation .lab-workspace{grid-template-columns:300px minmax(0,1fr);gap:20px}
+.presentation .lab-input{padding:22px}
+.input-heading{display:flex;gap:9px;align-items:center;margin-bottom:18px}
+.presentation .lab-input h2{font-size:16px}
+.presentation .lab-input label:not(.sr-label){font-size:12px;margin:16px 0 7px}
+.presentation .lab-input select{font-size:13px;min-height:40px;padding:8px 10px}
+.presentation .lab-input small{font-size:10px}
+.presentation #sample-description:empty{display:none}
+.presentation #sample-description{font-size:11px;margin:8px 0;color:#80909b}
+.input-utilities{display:flex;flex-wrap:wrap;align-items:start;gap:10px 18px;margin:16px 0 20px}
+.input-utilities .inline-link{font-size:12px;margin:0;padding:0;white-space:nowrap}
+.input-utilities .design-editor{margin:0;flex:1;min-width:90px}
+.input-utilities .design-editor[open]{flex-basis:100%}
+.input-utilities summary{font-size:12px}
+.presentation .lab-message{font-size:11px;margin-bottom:0;min-height:17px}
+.presentation .lab-message:empty{display:none}
+.presentation .lab-panel-heading{padding:22px 24px 16px;align-items:center;flex-direction:row}
+.presentation .lab-panel-heading .eyebrow{font-size:9px;margin-bottom:8px}
+.presentation .lab-panel-heading h2{font-size:17px}
+.presentation .lab-empty{min-height:300px;background:#fafcfd}
+.presentation .lab-empty>span{font-size:58px;color:#86a7b8}
+.presentation .lab-empty h3{font-size:17px;font-weight:500}
+.presentation .lab-empty p{font-size:12px}
+.presentation .lab-table{min-width:600px}
+.presentation .lab-table th{font-size:11px}
+.presentation .lab-table td{font-size:12px;padding:14px 15px}
+.presentation .lab-table .number{font-size:14px}
+.presentation .lab-table td small{font-size:10px}
+.presentation .lab-table td a{font-size:10px;line-height:1.8}
+.presentation .outcome{font-size:11px}
+.presentation .result-counts{gap:24px;font-size:12px}
+.presentation .result-counts b{font-size:22px}
+.presentation .lab-report-links{gap:18px;padding-bottom:4px}
+.presentation .lab-report-links a{font-size:12px}
+.search-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:18px}
+.search-heading .eyebrow{font-size:9px;margin-bottom:8px}
+.presentation .lab-search{margin-top:20px;padding:22px 24px}
+.presentation .lab-search h2{font-size:17px}
+.presentation .search-controls input{min-height:42px;font-size:13px}
+.presentation .lab-sources{margin-top:14px}
+.presentation .lab-sources:empty{margin:0}
+.presentation .lab-source{background:#fafcfd}
+.presentation .lab-source small{margin:10px 0 5px}
+.lab-evaluation{margin-top:20px}
+.lab-evaluation>summary{padding:19px 24px;display:flex;align-items:center;gap:10px;font-size:14px;color:#344e60;list-style:none;cursor:pointer}
+.lab-evaluation>summary:before,.advanced-panel>summary:before{content:'+';font:20px/1 Consolas,monospace;color:#8196a3;margin-right:5px}
+.lab-evaluation[open]>summary:before,.advanced-panel[open]>summary:before{content:'−'}
+.lab-evaluation>summary small{margin-left:auto;font-size:11px;color:#83939e}
+.lab-evaluation[open]>summary{border-bottom:1px solid #e4eaee}
+.presentation .lab-evaluation .lab-experiment{margin:0;border:0;padding-bottom:22px}
+.presentation .experiment-actions .primary{min-width:150px}
+.presentation .strategy-current{font-size:11px;color:#688191}
+.presentation .experiment-metrics{margin-top:16px}
+.presentation .experiment-metrics strong{font-size:27px}
+.presentation .experiment-metrics span{font-size:11px}
+.presentation .evidence-progress{margin-top:16px}
+.presentation .lab-footnote{font-size:10px;color:#82929e}
+.advanced-panel{margin-top:18px;background:white;border:1px solid #dce4e9}
+.advanced-panel>summary{display:flex;align-items:center;padding:17px 22px;list-style:none;font-size:14px;color:#385264}
+.advanced-panel[open]>summary{border-bottom:1px solid #e4eaee}
+.advanced-panel .review-panel,.advanced-panel .assistant-panel{border:0;margin:0}
+.presentation .assistant-intro:empty,.presentation .case-subtle:empty{display:none}
+.presentation .case-message{font-size:12px;padding:11px 15px}
+.presentation .case-heading{margin-top:12px}
+.presentation .case-heading h2{font-size:18px}
+.presentation .case-heading .eyebrow{font-size:9px}
+.presentation .condition-warning{font-size:12px;margin-top:15px}
+.presentation .scenario-shortcuts button{font-size:12px}
+.presentation .pending-review>p{margin-bottom:0}
+.presentation .question-shortcuts button{font-size:11px}
+.presentation footer{font-size:10px;margin-top:24px}
+.presentation a:focus-visible,.presentation summary:focus-visible{outline:2px solid #087eab;outline-offset:4px}
+@media(max-width:1050px){.tool-header{gap:25px}.tool-nav{gap:22px}.tool-intro{align-items:flex-start}.tool-tags{max-width:260px}.presentation .lab-workspace{grid-template-columns:270px minmax(0,1fr)}}
+@media(max-width:800px){.tool-header{min-height:80px;flex-wrap:wrap;padding:16px 20px 0;gap:12px 22px}.tool-brand{flex:1}.tool-brand strong{font-size:17px}.tool-nav{order:3;width:100%;height:42px;gap:30px}.tool-nav a{font-size:12px}.tool-local{font-size:10px}.presentation main{padding:25px 20px 20px}.tool-intro{flex-direction:column;gap:15px}.tool-intro h1{font-size:26px}.tool-tags{max-width:none;justify-content:flex-start}.tool-tags span{font-size:10px}.presentation .lab-workspace{grid-template-columns:1fr;display:grid}.presentation .lab-input{padding:20px}.presentation .lab-empty{min-height:220px}.presentation .lab-panel-heading{padding:20px}.presentation .lab-panel-heading h2{font-size:16px}.presentation .lab-search{padding:20px}.lab-evaluation>summary{padding:18px 20px}.presentation .lab-footnote{line-height:1.7}}
+@media(max-width:450px){.tool-header{padding:14px 16px 0}.tool-symbol{width:34px;height:34px;font-size:29px}.tool-brand{gap:9px}.tool-brand strong{font-size:16px}.tool-brand small{font-size:8px}.tool-local{font-size:9px}.presentation main{padding:22px 16px 18px}.tool-intro h1{font-size:25px}.tool-intro p:last-child{font-size:12px}.presentation .lab-input{padding:18px}.search-heading .lab-pill{font-size:9px;padding:3px 5px}.lab-evaluation>summary{padding:17px 18px}.lab-evaluation>summary small{font-size:9px}.presentation .lab-panel-heading{gap:8px}.presentation .lab-pill{font-size:9px}}

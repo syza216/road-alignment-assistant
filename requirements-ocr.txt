@@ -1,0 +1,5 @@
+# Optional local OCR. Install into the main environment only when needed.
+rapidocr==3.10.0
+onnxruntime==1.31.0
+Pillow==13.0.0
+PyYAML==6.0.3

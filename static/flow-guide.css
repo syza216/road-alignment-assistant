@@ -1,0 +1,13 @@
+.has-flow-guide{padding-bottom:108px}
+.flow-guide{border-left:4px solid #087eab;background:#f0f7fa;padding:20px 24px;margin:0 0 24px;overflow-wrap:anywhere}
+.flow-guide .eyebrow{color:#36758b;font-size:11px;margin:0 0 8px}.flow-guide h2{margin:0 0 10px;font-size:23px;color:#173d50;line-height:1.5}
+.flow-guide p:last-child{margin:0;max-width:900px;font-size:14px;line-height:1.9;color:#496473}
+.flow-actions{position:fixed;z-index:40;bottom:0;left:0;right:0;background:#fffffff5;border-top:1px solid #cddfe6;box-shadow:0 -4px 18px #163c5010;padding:16px max(24px,calc((100vw - 1280px)/2));display:flex;align-items:center;gap:14px;box-sizing:border-box}
+.flow-actions>span{margin-right:auto;min-width:0;font-size:14px;color:#4a6573;overflow-wrap:anywhere}.flow-actions .button{margin:0;min-height:46px;width:auto;white-space:normal;line-height:1.5;padding:10px 20px;flex-shrink:0}
+.flow-actions button:disabled{cursor:wait;opacity:.6}.flow-actions[hidden],.flow-guide[hidden],.flow-actions button[hidden]{display:none!important}
+.condition-choice{border-bottom:1px solid #d7e3e8;margin:0 0 20px;padding:0 0 18px}.condition-choice>p{font-size:14px;line-height:1.8;margin:6px 0 12px;color:#496473}.condition-choice .choice-actions{display:flex;flex-wrap:wrap;gap:12px}.condition-choice .button{white-space:normal;text-align:left}
+#condition-route-hint{color:#775b21;font-size:13px;line-height:1.8}#condition-route-hint:empty{display:none}
+.reading-current{font-size:14px;color:#466978;overflow-wrap:anywhere}.reading-options{margin:16px 0}.reading-options summary{cursor:pointer;font-size:14px;color:#255b73}
+.reading-page .settings input,.reading-page .settings select{width:100%;min-width:0}.reading-page main{min-width:0}.reading-page .panel{min-width:0}.reading-page .exports a{font-size:14px}
+@media(max-width:760px){.has-flow-guide{padding-bottom:145px}.flow-actions{padding:12px 16px;gap:9px;flex-wrap:wrap}.flow-actions>span{width:100%;font-size:12px}.flow-actions .button{font-size:13px;flex:1;min-width:0;padding:10px}.flow-guide{padding:16px 18px}.flow-guide h2{font-size:20px}.flow-guide p:last-child{font-size:13px}.reading-page .settings label{min-width:0;max-width:100%}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto!important}}

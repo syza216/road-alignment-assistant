@@ -1,0 +1,53 @@
+/* Shared tool navigation and readable progressive disclosure. */
+.tool-header{gap:24px;overflow:visible;position:relative;z-index:10}
+.tool-nav{overflow:visible;flex-wrap:wrap;gap:5px;align-items:center}
+.tool-nav>a,.nav-more>summary{padding:9px 12px;border-radius:6px;font-size:13px;white-space:nowrap}
+.nav-more{position:relative;margin:0!important;border:0!important;padding:0!important}
+.nav-more>summary{cursor:pointer;list-style:none;color:#526174}
+.nav-more>summary::after{content:' ▾'}
+.nav-more>summary.selected,.nav-more[open]>summary{background:#e8eeed;color:#143d37}
+.nav-more>div{position:absolute;right:0;top:43px;min-width:175px;padding:8px;background:#fff;border:1px solid #d5deda;box-shadow:0 12px 30px #173c3020;border-radius:8px;z-index:50;display:grid}
+.nav-more a{display:block;padding:10px 12px;border-radius:4px}
+button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #227668;outline-offset:3px}
+.workflow-strip{display:flex;gap:8px;flex-wrap:wrap;padding:0;margin:0 0 22px;list-style:none;color:#5a6970;font-size:13px}
+.workflow-strip li{padding:7px 12px;background:#edf1ee;border-radius:4px}
+.project-section>summary,.fold-panel>summary{font-size:16px;font-weight:650;cursor:pointer;color:#243e36}
+.project-section>summary small{font-size:12px;font-weight:400;color:#66756e;margin-left:8px}
+.project-section[open]>summary,.fold-panel[open]>summary{margin-bottom:18px}
+.project-heading{flex-wrap:wrap;gap:12px}
+.project-section table{font-size:13px}.project-section th{font-size:12px}
+.project-section td small{font-size:11px;line-height:1.6}
+.check-panel{border-top:3px solid #245d50}
+.formal-line{padding:12px 15px;background:#eff3f0;border-left:3px solid #6c856d;margin:15px 0;font-size:13px}
+.common-pending{margin:12px 0;font-size:13px}
+.common-pending ul{margin:8px 0;padding-left:20px}
+.project-section .row-trace{margin:5px 0;font-size:11px}
+.project-section .row-trace summary{font-size:11px;cursor:pointer}
+.import-paths{display:grid;grid-template-columns:1fr 1fr;gap:25px}
+.import-paths>div+div{border-left:1px solid #dde4df;padding-left:25px}
+.project-section .import-row{display:block}.project-section .import-row button{margin-top:12px}
+.report-tools{display:flex;gap:18px;align-items:end;flex-wrap:wrap;margin-bottom:20px}
+.report-tools>div{flex:1;min-width:220px}.report-tools .checkbox{width:auto;white-space:nowrap}
+.report-tools input[type=checkbox]{width:18px;height:18px;margin:0 7px 0 0;vertical-align:middle}
+.report-tools .checkbox label{display:inline}.report-count{font-size:13px;color:#607066}
+.fold-panel{padding:20px;margin:18px 0}.fold-panel>.panel{border:0;box-shadow:none;margin:0;padding:12px 0 0}
+.guide-layout{display:grid;grid-template-columns:2fr 1fr;gap:24px}.guide-layout .panel{padding:28px}
+.guide-step{border-bottom:1px solid #dce4dd;padding:0 0 22px;margin-bottom:24px}.guide-step:last-child{border:0;margin:0;padding:0}
+.guide-step h2{font-size:20px}.guide-step p,.guide-layout li{line-height:1.9;font-size:15px}.guide-layout h3{margin-top:25px}
+.guide-flow{font-size:18px;color:#215d4b;line-height:1.8;margin-bottom:28px}
+@media(max-width:1050px){.tool-header{flex-wrap:wrap;gap:12px}.tool-nav{margin-left:0;width:100%}.tool-local{display:none}}
+@media(max-width:650px){.tool-nav>a,.nav-more>summary{padding:8px;font-size:12px}.nav-more>div{right:auto;left:0}.import-paths,.guide-layout{grid-template-columns:1fr}.import-paths>div+div{padding:18px 0 0;border-left:0;border-top:1px solid #dde4df}.project-section{padding:18px}.guide-layout .panel{padding:20px}.tool-brand{min-width:0}.tool-intro h1{font-size:28px}}
+
+#experiment-detail{overflow-wrap:anywhere;min-width:0}
+.guide-layout>*,.guide-layout aside{min-width:0}
+
+.start-layout{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:28px;max-width:1160px;margin:32px auto}
+.start-panel{padding:30px;min-width:0}.start-panel h2{font-size:20px;margin-bottom:22px}.start-panel label{display:block;margin:20px 0 8px;font-size:14px}
+.start-panel input{width:100%;min-height:46px;padding:12px;border:1px solid #c7d4dd;background:white;font:14px 'Microsoft YaHei',sans-serif;box-sizing:border-box}
+.start-panel .muted,.start-ready{font-size:13px;line-height:1.8;color:#617580}.start-selection{padding:15px;background:#f0f5f6;margin:22px 0;overflow-wrap:anywhere}
+.start-panel button{min-height:48px}.start-steps{padding-left:24px}.start-steps li{padding:4px 0 12px}.start-steps p{font-size:13px;color:#617580;line-height:1.8;margin:6px 0}
+#fresh-message{color:#546b78;line-height:1.8;overflow-wrap:anywhere}.workflow-strip [aria-current=step]{background:#dceef4;color:#056f94;border-bottom:2px solid #087eab}
+.fresh-flow .project-sidebar{display:none}.fresh-flow .project-layout{grid-template-columns:1fr}.fresh-flow main>.workflow-strip:not(.flow-progress){display:none}
+.fresh-flow .project-content{max-width:1100px;width:100%;margin:auto}.fresh-flow #project-reports{font-size:12px}
+@media(max-width:760px){.start-layout{grid-template-columns:1fr;margin:20px 0}.start-panel{padding:22px}.tool-intro{flex-wrap:wrap}}
+@media(max-width:800px){.tool-nav{height:auto;min-height:42px;align-self:auto}.tool-header{padding-bottom:8px}}

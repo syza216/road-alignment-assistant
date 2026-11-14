@@ -1,0 +1,3 @@
+# Optional offline workbook conversion only. The web server does not import these readers.
+xlrd==2.0.2
+openpyxl==3.1.5

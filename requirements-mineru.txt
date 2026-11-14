@@ -1,0 +1,2 @@
+# Install only into the separate runtime parsers/mineru/.venv environment.
+mineru==4.0.12
