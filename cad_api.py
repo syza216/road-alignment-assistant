@@ -72,7 +72,9 @@ def install_cad_routes(app,store=STORE,project_store=None):
         import ezdxf
         return {'converter':act(converter_info),'parser':'ezdxf'+ezdxf.__version__+' / m5-wcs-v1','cloud_calls':0}
     @app.get('/api/cad/drawings')
-    def drawings():recover(store);return {'drawings':store.list(),'cloud_calls':0}
+    def drawings(selected:str|None=None):
+        recover(store)
+        return act(lambda:{'drawings':store.list(selected),'cloud_calls':0})
     @app.post('/api/cad/drawings')
     async def upload(request:Request,filename:str='drawing.dxf'):
         content=await raw_body(request,32*1024*1024)

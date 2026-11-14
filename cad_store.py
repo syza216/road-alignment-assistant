@@ -55,8 +55,23 @@ class CadStore:
         with self.connect() as db:result['geometry_jobs']=[self._geometry_row(r) for r in db.execute('SELECT * FROM geometries WHERE drawing_id=? ORDER BY rowid DESC',(drawing_id,))]
         with self.connect() as db:result['analyses']=[dict(r) for r in db.execute('SELECT a.id,a.geometry_id,a.created_at FROM analyses a JOIN geometries g ON g.id=a.geometry_id WHERE g.drawing_id=? ORDER BY a.rowid DESC LIMIT 20',(drawing_id,))]
         return result
-    def list(self):
-        with self.connect() as db:return [dict(r) for r in db.execute('SELECT id,filename,kind,status,phase,error,created_at FROM drawings ORDER BY rowid DESC LIMIT 50')]
+    def list(self,selected=None):
+        if selected is not None:valid_id(selected)
+        # Collapse identical file contents, not filenames. Keep the exact record
+        # open in the current URL so saved analyses and project links stay valid.
+        with self.connect() as db:
+            return [dict(r) for r in db.execute('''WITH ranked AS (
+                SELECT id,filename,kind,status,phase,error,created_at,source_sha256,
+                    COUNT(*) OVER (PARTITION BY kind,source_sha256) AS reading_count,
+                    MAX(rowid) OVER (PARTITION BY kind,source_sha256) AS latest_order,
+                    ROW_NUMBER() OVER (PARTITION BY kind,source_sha256 ORDER BY
+                        CASE WHEN id=? THEN 0 WHEN status IN ('QUEUED','RUNNING') THEN 1
+                             WHEN status='READY' THEN 2 ELSE 3 END, rowid DESC) AS rank
+                FROM drawings
+            ) SELECT id,filename,kind,status,phase,error,created_at,source_sha256,reading_count
+              FROM ranked WHERE rank=1
+              ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END,latest_order DESC LIMIT 50''',
+                (selected,selected))]
     def original(self,drawing_id):
         record=self.get(drawing_id);path=self.folder(drawing_id)/('original.'+record['kind'])
         if sha256(path.read_bytes()).hexdigest()!=record['source_sha256']:raise CadError('CAD上传原件摘要变化。')
