@@ -30,7 +30,7 @@
     if(busy){flow.set({step:3,title:'正在保存或计算',detail:$('project-message').textContent||'请稍候，完成后将显示比较结果。',label:'处理中，请稍候…',disabled:true});return;}
     if(!project){flow.set({step:1,title:'先选择一个项目或上传新文件',detail:'已有项目可以从左侧打开；从头开始时，上传自己的图纸即可。',label:'从新文件开始 →',action:()=>location.assign('/start')});return;}
     if(!project.current){flow.set({step:2,title:'项目已创建，接下来导入图纸',detail:'上传一份DWG或DXF，或者导入已经整理好的参数文件。',label:'选择图纸文件 →',action:()=>$('project-cad-file').click()});return;}
-    if(lastResult&&!dirty){const s=lastResult.summary,missing=missingConditions();flow.set({step:4,title:`检查完成：${s.PASS} 项通过，${s.FAIL} 项未通过${s.INCOMPLETE?'，'+s.INCOMPLETE+' 项需补数据':''}`,detail:s.INCOMPLETE?'先看结果中列出的缺失项。可回到条件区补齐；单位、图纸对象或适用范围的问题按对应参数处理。':'可以查看每一项的规则值、差值和规范原页，再打开完整报告查看问题位置与调整建议。',label:s.INCOMPLETE?'查看需要补充的内容 →':'查看完整报告 →',action:()=>s.INCOMPLETE?flow.focus(missing.length?missing[0][0]:'common-pending'):location.assign(lastResult.url),secondary:{label:s.INCOMPLETE?'查看当前报告':'调整设计条件',action:()=>s.INCOMPLETE?location.assign(lastResult.url):flow.focus('conditions-section')}});return;}
+    if(lastResult&&!dirty){const s=lastResult.summary,missing=missingConditions();flow.set({step:4,title:'检查完成：'+lastResult.summaryText,detail:s.INCOMPLETE?'结果已列出未确认条件或缺失信息；数值比较与采用条件分别说明。':'黄色表示低于一般值，红色表示越过极限值、最小值或上限。展开结果可查看标注、差值及规范依据。',label:s.INCOMPLETE?'查看需要补充的内容 →':'查看完整报告 →',action:()=>s.INCOMPLETE?flow.focus(missing.length?missing[0][0]:'common-pending'):location.assign(lastResult.url),secondary:{label:s.INCOMPLETE?'查看当前报告':'调整设计条件',action:()=>s.INCOMPLETE?location.assign(lastResult.url):flow.focus('conditions-section')}});return;}
     const missing=missingConditions(),simulation=$('condition-mode').value==='SIMULATION';
     flow.set({step:3,title:missing.length?'补充设计条件':simulation?'演示条件已就绪，可以开始检查':'设计条件已就绪，可以开始检查',detail:missing.length?'还需填写：'+missing.map(x=>x[1]).join('、')+'。也可选择“填入模拟条件”进行方案比较。':simulation?'本次按页面中的假设条件计算，结果会明确标为条件演示。点击下方按钮保存并查看数值比较。':'点击下方按钮，保存当前条件并检查已读取的参数。',label:missing.length?'填写设计条件 →':simulation?'按模拟条件检查 →':'开始规则检查 →',action:()=>missing.length?flow.focus(missing[0][0]):$('conditions-form').requestSubmit(),secondary:{label:missing.length?'使用模拟条件':'查看已读取参数',action:()=>missing.length?$('use-demo-conditions').click():flow.focus('measurements')}});
   }
@@ -143,26 +143,37 @@
     $('source-files').innerHTML=table(['文件','原件摘要状态','SHA256'],a.sources.map(s=>[esc(s.file_name),s.intact?'与导入时一致':'缺失或变化',esc(s.sha256)]));
   }
   function flowStep(number){document.querySelectorAll('.flow-progress li').forEach((item,index)=>{if(index===number-1)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');});}
+  function filterCheckRows(){
+    const only=$('only-attention').checked;
+    $('check-table').querySelectorAll('tbody tr').forEach(row=>{row.hidden=only&&row.querySelector('[data-result-status="MEETS_REQUIREMENT"]')!==null;});
+    $('attention-empty').hidden=!only||!!$('check-table').querySelector('tbody tr:not([hidden])');
+  }
+  $('only-attention').addEventListener('change',filterCheckRows);
   function renderCheck(r,assessment){
     flowStep(4);
     $('check-result').hidden=false;const summary=assessment.summary,byId=new Map(assessment.results.map(v=>[v.id,v]));
-    $('check-summary').innerHTML=`<span class="good"><b>${summary.PASS}</b>项通过</span><span class="bad"><b>${summary.FAIL}</b>项未通过</span><span><b>${summary.INCOMPLETE}</b>项需补数据 / 调整范围</span>`;
+    $('check-summary').innerHTML=assessment.summary_items.map(x=>`<span class="result-badge ${esc(x.tone)}"><b>${x.count}</b>${esc(x.label)}</span>`).join('');
     $('formal-summary').textContent=assessment.notice;
+    $('assessment-conditions').textContent=assessment.condition_notice;
+    $('assessment-legend').innerHTML=assessment.legend.map(x=>'<li>'+esc(x)+'</li>').join('');
     const pending=[...new Set(assessment.results.flatMap(v=>v.reasons))];$('common-pending').hidden=!pending.length;
     $('pending-reasons').innerHTML=pending.map(p=>'<li>'+esc(p)+'</li>').join('');
-    $('check-table').innerHTML=table(['指标 / 对象','输入值','规则值','差值','检查结果','依据'],r.results.map((row,index)=>{
-      const a=byId.get(row.id),c=row.reference_comparison,rule=row.candidate_rule||row.calculation;
-      const difference=c?String(Number(c.difference.toFixed(6)))+' '+(c.unit==='%'?'个百分点':c.unit):'—';
-      return [esc(row.title)+'<small>对象 '+String(index+1).padStart(2,'0')+'</small><details class="row-trace"><summary>对象与计算条件</summary>'+esc(row.id)+'<br>'+[...a.reasons,...a.assumptions].map(esc).join('；')+'</details>',
-      esc(format(row.input_value)+' '+row.input_unit),rule?esc(rule.comparator+' '+rule.threshold+' '+rule.unit):'—',esc(difference),
-      '<span class="'+(a.result==='PASS'?'good':a.result==='FAIL'?'bad':'pending')+'">'+esc({PASS:'通过（给定条件）',FAIL:'未通过',INCOMPLETE:'需补数据 / 调整范围'}[a.result])+'</span>'+(a.reasons.length?'<small>'+a.reasons.map(esc).join('；')+'</small>':''),
-      row.source?`<a href="/documents?document=${esc(row.source.document_id)}&page=${Number(row.source.pdf_page)}" target="_blank" rel="noopener">表 ${esc(row.source.table)}<br>PDF ${Number(row.source.pdf_page)} / 印刷 ${esc(row.source.printed_page)}</a>`:'—'];
+    $('check-table').innerHTML=table(['指标 / 对象','输入值','规范值','结果与原因','规范依据'],r.results.map(row=>{
+      const a=byId.get(row.id);
+      let explanation=(a.reasons.length?'<p class="condition-reason">'+a.reasons.map(esc).join('；')+'</p>'+(a.comparison_status?'<p>按所填条件比较：'+esc(a.comparison_label)+'</p>':''):'')+'<p>'+esc(a.explanation)+'</p><p class="result-advice">'+esc(a.advice)+'</p>';
+      if(a.status==='MEETS_REQUIREMENT')explanation='<details><summary>查看比较过程</summary>'+explanation+'</details>';
+      return [esc(row.title)+'<small>'+esc(row.id)+'</small><details class="row-trace"><summary>定位与原始标注</summary><p>'+esc(a.location)+'</p><p>'+esc(a.annotation)+'</p><p>'+a.assumptions.map(esc).join('；')+'</p></details>',
+      esc(format(row.input_value)+' '+row.input_unit),esc(a.threshold_text).replaceAll('；','<br>'),
+      '<span data-result-status="'+esc(a.status)+'" class="result-badge '+esc(a.tone)+'">'+esc(a.label)+'</span>'+explanation,
+      (row.source?`<a href="/documents?document=${esc(row.source.document_id)}&page=${Number(row.source.pdf_page)}" target="_blank" rel="noopener">${esc(a.basis_text)}</a>`:esc(a.basis_text))+(a.source_note&&a.status!=='MEETS_REQUIREMENT'?'<p class="source-note">'+esc(a.source_note)+'</p>':'')];
     }));
+    $('check-table').querySelector('table')?.classList.add('assessment-table');
+    filterCheckRows();
     const formal=r.formal_summary;$('formal-audit-record').textContent=formal?'规则和对象记录：完整 '+(formal.PASS+formal.FAIL)+' 项 · 信息不足 '+formal.NEEDS_REVIEW+' 项。详细来源保存在导出数据中。':'此历史记录未包含规则和对象汇总。';
     const root='/api/projects/reports/'+r.id;
     $('check-links').innerHTML=`<a href="${root}" target="_blank" rel="noopener">查看报告 / 打印PDF ↗</a><a href="${root}?download=true">导出HTML</a><a href="${root}/view?download=true">导出完整结果JSON</a>`;
     $('check-state').textContent='数据 v'+r.data_revision+' · 本次检查已完成';$('check-state').classList.remove('stale');
-    lastResult={summary,url:root};guidance();
+    lastResult={summary,summaryText:assessment.summary_text,url:root};guidance();
   }
   async function checkCurrent(){
     const id=project.id;notify('正在计算规则值并生成报告…');

@@ -140,29 +140,31 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
 def render_project_report(report, state):
     html = render_lab_report(report)
     course = assess(report)
-    cs = course['summary']
-    headline = '<h2>参数检查结果</h2><p><strong>通过 ' + str(cs['PASS']) + ' · 未通过 ' + str(cs['FAIL']) + ' · 需要补数据或调整范围 ' + str(cs['INCOMPLETE']) + '</strong></p><p>' + escape(course['notice']) + '</p>'
-    speed = report['input']['conditions']['design_speed_kmh']
-    headline += '<p>设计速度：' + ('未提供' if speed is None else str(speed) + ' km/h') + ' · 数据版本 v' + str(report['data_revision']) + '</p>'
-    headline += '<table><tr><th>指标 / 对象</th><th>输入值</th><th>规则值</th><th>差值</th><th>检查结果</th><th>依据</th></tr>'
-    names = {'PASS': '通过', 'FAIL': '未通过', 'INCOMPLETE': '需要补数据 / 调整范围'}
+    headline = '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
+        '<span class="result-badge ' + x['tone'] + '">' + escape(x['label']) + ' ' + str(x['count']) + ' 项</span>'
+        for x in course['summary_items']) + '</div><p>' + escape(course['notice']) + '</p>'
+    headline += '<p class="notice">' + escape(course['condition_notice']) + '</p>'
+    headline += '<details><summary>结果含义</summary><ul>' + ''.join('<li>' + escape(x) + '</li>' for x in course['legend']) + '</ul></details>'
+    headline += '<div class="scroll"><table class="assessment-table"><thead><tr><th>指标 / 对象</th><th>输入值</th><th>规范值</th><th>结果与原因</th><th>规范依据</th></tr></thead><tbody>'
     raw_rows = {r['id']: r for r in report['results']}
-    for row in course['results']:
+    for row in sorted(course['results'], key=lambda r: r['status'] == 'MEETS_REQUIREMENT'):
         raw = raw_rows[row['id']]
-        calc, ref, source = raw.get('candidate_rule') or raw.get('calculation'), raw.get('reference_comparison'), raw.get('source')
-        rule_value = str(calc['comparator']) + ' ' + str(calc['threshold']) + ' ' + calc['unit'] if calc else '—'
-        difference = str(round(ref['difference'], 6)) + ' ' + ref['unit'] if ref else '—'
-        citation = ('表 ' + source['table'] + ' · PDF ' + str(source['pdf_page']) + ' / 印刷 ' + str(source['printed_page'])) if source else '—'
-        source_html = '<a href="/documents?document='+escape(source['document_id'],quote=True)+'&amp;page='+str(source['pdf_page'])+'">'+escape(citation)+'</a>' if source else '—'
-        headline += '<tr><td>' + escape(raw['title']) + '<small><br>' + escape(row['id']) + '</small></td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(rule_value) + '</td><td>' + escape(difference) + '</td><td>' + names[row['result']] + '<small><br>' + escape('；'.join(row['reasons'] + row['assumptions'])) + '</small></td><td>' + source_html + '</td></tr>'
-    headline += '</table>'
-    guidance=re.search(r'<section id="failure-guidance">.*?</section>',html,re.S)
-    if guidance:
-        headline+=guidance.group(0)
-        html=html.replace(guidance.group(0),'',1)
+        source = raw.get('source')
+        source_html = '<a href="/documents?document='+escape(source['document_id'],quote=True)+'&amp;page='+str(source['pdf_page'])+'">'+escape(row['basis_text'])+'</a>' if source else escape(row['basis_text'])
+        explanation = '<p>' + escape(row['explanation']) + '</p>'
+        if row['reasons']:
+            explanation = '<p class="condition-reason">' + escape('；'.join(row['reasons'])) + '</p>' + ('<p>按所填条件比较：' + escape(row['comparison_label']) + '</p>' if row['comparison_status'] else '') + explanation
+        explanation += '<p class="result-advice">' + escape(row['advice']) + '</p>'
+        if row['status'] == 'MEETS_REQUIREMENT':
+            explanation = '<details><summary>查看比较过程</summary>' + explanation + '</details>'
+        trace = '<details><summary>定位与原始标注</summary><p>' + escape(row['location']) + '</p><p>' + escape(row['annotation']) + '</p><p>' + escape('；'.join(row['assumptions'])) + '</p></details>'
+        source_html += ('<p class="source-note">' + escape(row['source_note']) + '</p>') if row['source_note'] and row['status'] != 'MEETS_REQUIREMENT' else ''
+        headline += '<tr data-result-status="'+row['status']+'"><td>' + escape(raw['title']) + '<small><br>' + escape(row['id']) + '</small>' + trace + '</td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
+    headline += '</tbody></table></div>'
     # Keep the report frame, and present one result table. Full audit facts remain
     # in the immutable JSON export rather than duplicated legacy workflow prose.
     html = html.split('<h2>设计条件</h2>', 1)[0] + headline + '</main></body></html>'
+    html = html.replace('</style>', (SOURCE / 'static/assessment.css').read_text(encoding='utf-8') + '</style>', 1)
     mode = '模拟条件' if report['mode'] == 'SIMULATION' else '实际数据 · 条件来源见记录'
     html = html.replace('模拟条件核对 · 规则待复核 · 单项结果', mode + ' · 参数检查')
     html = html.replace('href="/course"', 'href="/projects?project=' + report['project_id'] + '"')

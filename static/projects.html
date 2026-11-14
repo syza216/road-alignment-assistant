@@ -4,7 +4,7 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <title>项目工作台 · 道路线形核对</title>
   <link rel="stylesheet" href="/static/style.css?v=0.16.0"><link rel="stylesheet" href="/static/presentation.css?v=0.16.0"><link rel="stylesheet" href="/static/projects.css?v=0.16.0">
-  <script src="/static/flow-guide.js?v=0.16.0" defer></script><script src="/static/list-actions.js?v=2" defer></script><script src="/static/list-selection.js?v=1" defer></script><script src="/static/projects.js?v=0.16.0-batch" defer></script>
+  <script src="/static/flow-guide.js?v=0.16.0" defer></script><script src="/static/list-actions.js?v=2" defer></script><script src="/static/list-selection.js?v=1" defer></script><script src="/static/projects.js?v=0.16.1-results" defer></script><link rel="stylesheet" href="/static/assessment.css?v=1">
 <link rel="stylesheet" href="/static/shell.css?v=0.16.0"><link rel="stylesheet" href="/static/flow-guide.css?v=0.16.0"><link rel="stylesheet" href="/static/product.css?v=0.16.0"><link rel="stylesheet" href="/static/list-selection.css?v=1"></head>
 <body class="presentation">
   <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects" aria-current="page">项目数据</a><a href="/documents">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/course">设计示例</a><a href="/cad">CAD读取</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local">本地工作台</span></header>
@@ -51,8 +51,8 @@
             </section>
             <section id="check-section" class="panel project-section check-panel">
               <div class="project-heading"><div><p class="eyebrow">RESULTS</p><h2>规则值比较</h2></div><button id="check-project" class="button primary">按当前数据检查</button></div>
-              <p id="check-state" class="check-state"></p><p class="rule-note">比较结果包含输入值、规则值和差值。信息不足时显示缺失字段。</p>
-              <div id="check-result" hidden><div id="check-summary" class="project-counts"></div><div id="formal-summary" class="formal-line"></div><details id="common-pending" class="common-pending"><summary>查看需要补充的内容</summary><ul id="pending-reasons"></ul></details><div id="check-table" class="project-table-wrap"></div><div id="check-links" class="project-report-links"></div><details><summary>规则与对象状态</summary><p id="formal-audit-record"></p></details></div>
+              <p id="check-state" class="check-state"></p><p class="rule-note">分别显示一般值、极限值或最小值，并说明比较原因和采用条件。</p>
+              <div id="check-result" hidden><div id="check-summary" class="assessment-counts"></div><div id="formal-summary" class="formal-line"></div><p id="assessment-conditions" class="assessment-conditions"></p><details><summary>这些结果是什么意思？</summary><ul id="assessment-legend"></ul></details><details id="common-pending" class="common-pending"><summary>查看需要补充的内容</summary><ul id="pending-reasons"></ul></details><label class="assessment-filter"><input type="checkbox" id="only-attention" checked>只看需关注项（取消勾选可查看全部）</label><p id="attention-empty" hidden>当前没有需关注项；可取消筛选查看全部比较过程。</p><div id="check-table" class="project-table-wrap"></div><div id="check-links" class="project-report-links"></div><details><summary>规则与对象状态</summary><p id="formal-audit-record"></p></details></div>
             </section>
 <details class="panel project-section"><summary>参数与单位换算 <small id="measurement-count"></small></summary><div class="project-heading"><div><p class="eyebrow">PARAMETERS</p><h2>参数与单位换算</h2></div><div class="project-report-links"><a id="export-design" class="inline-link">导出 JSON</a><a id="export-csv" class="inline-link">导出 CSV</a></div></div>
               <div id="measurements" class="project-table-wrap"></div>

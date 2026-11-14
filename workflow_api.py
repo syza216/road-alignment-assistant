@@ -118,10 +118,12 @@ def install_workflow_routes(app):
                 p=projects[pid]
                 report=PROJECTS.report(check['id'])
                 current=next(c['current'] for c in p['checks'] if c['id']==check['id'])
+                assessment = assess(report)
                 rows.append(check|{'current':current,'summary':report['summary'],
                       'replayable':'replay_input' in report,'formal_summary':report.get('formal_summary'),
                       'reference_summary':report.get('reference_summary'),
-                      'course_summary':assess(report)['summary']})
+                      'course_summary':assessment['summary'], 'assessment_summary':assessment['summary_items'],
+                      'assessment_summary_text':assessment['summary_text']})
             return {'reports':sorted(rows,key=lambda r:r['created_at'],reverse=True),'cloud_calls':0}
         return safe_action(action)
     @app.post('/api/report-center/remove-batch')
