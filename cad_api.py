@@ -15,7 +15,8 @@ from cad_convert import converter_info,KNOWN_DWG
 from cad_worker import recover
 from cad_import import design_from_analysis
 from project_store import ProjectStore,ProjectConflict
-from project_api import project_status
+from project_api import project_status,RemoveRecord
+from record_lists import ListConflict
 
 class Strict(BaseModel):model_config=ConfigDict(extra='forbid',strict=True)
 class Empty(Strict):pass
@@ -49,7 +50,7 @@ async def payload(request,model):
     except ValidationError as error:raise HTTPException(422,'；'.join(e['msg'] for e in error.errors()[:3])) from error
 def act(action):
     try:return action()
-    except ProjectConflict as error:raise HTTPException(409,str(error)) from error
+    except (ProjectConflict,ListConflict) as error:raise HTTPException(409,str(error)) from error
     except KeyError:raise HTTPException(404,'CAD文件、任务或路线选择记录不存在。') from None
     except (ValueError,OSError) as error:raise HTTPException(422,str(error)[:1400]) from error
 
@@ -75,6 +76,14 @@ def install_cad_routes(app,store=STORE,project_store=None):
     def drawings(selected:str|None=None):
         recover(store)
         return act(lambda:{'drawings':store.list(selected),'cloud_calls':0})
+    @app.post('/api/cad/drawings/{drawing_id}/remove')
+    async def remove_drawing(drawing_id:str,request:Request):
+        data=await payload(request,RemoveRecord)
+        return act(lambda:store.remove_drawing(drawing_id,data.expected_group))
+    @app.post('/api/cad/drawings/removed/{batch}/restore')
+    async def restore_drawings(batch:str,request:Request):
+        await payload(request,Empty)
+        return act(lambda:store.restore_drawings(batch))
     @app.post('/api/cad/drawings')
     async def upload(request:Request,filename:str='drawing.dxf'):
         content=await raw_body(request,32*1024*1024)

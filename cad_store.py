@@ -10,6 +10,7 @@ from retrieval_common import atomic_json,fingerprint
 from runtime_paths import RUNTIME
 from cad_geometry import CadError
 from cad_route import analyze
+from record_lists import prepare, grouped, remove_group, restore_group
 
 def stamp():return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds')
 def valid_id(value):
@@ -33,6 +34,7 @@ class CadStore:
               pid INTEGER,process_created REAL);
               CREATE TABLE IF NOT EXISTS analyses(id TEXT PRIMARY KEY,geometry_id TEXT NOT NULL REFERENCES geometries(id),
               result_sha256 TEXT NOT NULL,created_at TEXT NOT NULL);''')
+            prepare(db)
             yield db
         finally:db.close()
     def folder(self,drawing_id):return self.root/'drawings'/valid_id(drawing_id)
@@ -55,23 +57,40 @@ class CadStore:
         with self.connect() as db:result['geometry_jobs']=[self._geometry_row(r) for r in db.execute('SELECT * FROM geometries WHERE drawing_id=? ORDER BY rowid DESC',(drawing_id,))]
         with self.connect() as db:result['analyses']=[dict(r) for r in db.execute('SELECT a.id,a.geometry_id,a.created_at FROM analyses a JOIN geometries g ON g.id=a.geometry_id WHERE g.drawing_id=? ORDER BY a.rowid DESC LIMIT 20',(drawing_id,))]
         return result
-    def list(self,selected=None):
-        if selected is not None:valid_id(selected)
-        # Collapse identical file contents, not filenames. Keep the exact record
-        # open in the current URL so saved analyses and project links stay valid.
-        with self.connect() as db:
-            return [dict(r) for r in db.execute('''WITH ranked AS (
+    def _drawing_rows(self,db,selected=None):
+        rows=[dict(r) for r in db.execute('''WITH ranked AS (
                 SELECT id,filename,kind,status,phase,error,created_at,source_sha256,
-                    COUNT(*) OVER (PARTITION BY kind,source_sha256) AS reading_count,
-                    MAX(rowid) OVER (PARTITION BY kind,source_sha256) AS latest_order,
+                    MAX(rowid) OVER (PARTITION BY kind,source_sha256) AS _latest_order,
                     ROW_NUMBER() OVER (PARTITION BY kind,source_sha256 ORDER BY
                         CASE WHEN id=? THEN 0 WHEN status IN ('QUEUED','RUNNING') THEN 1
-                             WHEN status='READY' THEN 2 ELSE 3 END, rowid DESC) AS rank
-                FROM drawings
-            ) SELECT id,filename,kind,status,phase,error,created_at,source_sha256,reading_count
-              FROM ranked WHERE rank=1
-              ORDER BY CASE WHEN id=? THEN 0 ELSE 1 END,latest_order DESC LIMIT 50''',
-                (selected,selected))]
+                             WHEN status='READY' THEN 2 ELSE 3 END, rowid DESC) AS _rank
+                FROM drawings WHERE NOT EXISTS (SELECT 1 FROM list_removals
+                    WHERE kind='drawing' AND record_id=drawings.id)
+            ) SELECT * FROM ranked ORDER BY _latest_order DESC,_rank''',(selected,))]
+        for row in rows:
+            row['_group_key']=fingerprint([row['kind'],row['source_sha256']])
+            row['title']=row['filename']
+        return rows
+    def list(self,selected=None):
+        if selected is not None:valid_id(selected)
+        with self.connect() as db:
+            rows=grouped(self._drawing_rows(db,selected),selected)
+        # Linked old records remain selectable, even beyond the visible limit.
+        rows.sort(key=lambda r:0 if r['id']==selected else 1)
+        return [r|{'reading_count':r['duplicate_count']} for r in rows[:50]]
+    def remove_drawing(self,drawing_id,expected_group):
+        valid_id(drawing_id)
+        with self.connect() as db:
+            db.execute('BEGIN IMMEDIATE')
+            result=remove_group(db,'drawing',drawing_id,expected_group,self._drawing_rows(db))
+            db.commit()
+            return result
+    def restore_drawings(self,batch):
+        valid_id(batch)
+        with self.connect() as db:
+            result=restore_group(db,'drawing',batch)
+            db.commit()
+            return result
     def original(self,drawing_id):
         record=self.get(drawing_id);path=self.folder(drawing_id)/('original.'+record['kind'])
         if sha256(path.read_bytes()).hexdigest()!=record['source_sha256']:raise CadError('CAD上传原件摘要变化。')
