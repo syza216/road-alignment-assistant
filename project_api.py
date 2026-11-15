@@ -145,13 +145,42 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
     return seal(report)
 
 
+def shared_condition_reasons(results):
+    """Group repeated project-wide explanations for display, never row defects.
+
+    Unit, object, rule and applicability problems remain inline even when their
+    wording repeats. Each shared explanation is linked only by affected rows.
+    """
+    from rule_check import FACT_NAMES
+    eligible = {name + '的来源未填写，请补充设计说明或填写依据。' for name in FACT_NAMES.values()}
+    eligible.update({'当前使用模拟条件；实际项目请按设计说明填写条件后重新检查。',
+                     '设计速度未填写，无法选择规范表格列。'})
+    counts = {}
+    for row in results:
+        for reason in dict.fromkeys(row['reasons']):
+            if reason in eligible: counts[reason] = counts.get(reason, 0) + 1
+    return {reason: {'number': i + 1, 'count': count}
+            for i, (reason, count) in enumerate((r, n) for r, n in counts.items() if n > 1)}
+
+
+def shared_conditions_html(shared):
+    if not shared: return ''
+    rows = ''.join('<li id="shared-condition-' + str(item['number']) + '"><strong>说明 '
+                   + str(item['number']) + ' · 影响 ' + str(item['count']) + ' 项：</strong>'
+                   + escape(reason) + '</li>' for reason, item in shared.items())
+    return ('<aside id="shared-conditions" class="shared-conditions"><h3>多项共用的条件说明</h3><ol>'
+            + rows + '</ol><p>各参数行标明适用的说明编号。补齐这些条件后重新检查；单项问题仍列在对应参数下。</p></aside>')
+
+
 def render_project_report(report, state, interactive=True):
     course = assess(report)
+    shared = shared_condition_reasons(course['results'])
     headline = '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
         '<span class="result-badge ' + x['tone'] + '">' + escape(x['label']) + ' ' + str(x['count']) + ' 项</span>'
         for x in course['summary_items']) + '</div><p>' + escape(course['notice']) + '</p>'
     headline += '<p class="notice">' + escape(course['condition_notice']) + '</p>'
     headline += '<details><summary>结果含义</summary><ul>' + ''.join('<li>' + escape(x) + '</li>' for x in course['legend']) + '</ul></details>'
+    headline += shared_conditions_html(shared)
     headline += '<div class="scroll"><table class="assessment-table"><thead><tr><th>指标 / 对象</th><th>输入值</th><th>规范值</th><th>结果与原因</th><th>规范依据</th></tr></thead><tbody>'
     raw_rows = {r['id']: r for r in report['results']}
     for row in sorted(course['results'], key=lambda r: r['status'] == 'MEETS_REQUIREMENT'):
@@ -159,13 +188,20 @@ def render_project_report(report, state, interactive=True):
         source = raw.get('source')
         source_html = '<a href="/documents?document='+escape(source['document_id'],quote=True)+'&amp;page='+str(source['pdf_page'])+'">'+escape(row['basis_text'])+'</a>' if source else escape(row['basis_text'])
         explanation = '<p>' + escape(row['explanation']) + '</p>'
+        local_reasons = [reason for reason in row['reasons'] if reason not in shared]
+        common = [shared[reason]['number'] for reason in row['reasons'] if reason in shared]
+        reason_html = '<p class="condition-reason">' + escape('；'.join(local_reasons)) + '</p>' if local_reasons else ''
+        if common:
+            reason_html += '<p class="shared-condition-links">共用条件见说明 ' + '、'.join(
+                '<a href="#shared-condition-' + str(n) + '">' + str(n) + '</a>' for n in common) + '。</p>'
         if row['reasons']:
-            explanation = '<p class="condition-reason">' + escape('；'.join(row['reasons'])) + '</p>' + ('<p>按所填条件比较：' + escape(row['comparison_label']) + '</p>' if row['comparison_status'] else '') + explanation
-        explanation += '<p class="result-advice">' + escape(row['advice']) + '</p>'
+            explanation = reason_html + ('<p>按所填条件比较：' + escape(row['comparison_label']) + '</p>' if row['comparison_status'] else '') + explanation
+        if not (common and not local_reasons and row['status'] == 'CONDITIONS_UNCONFIRMED'):
+            explanation += '<p class="result-advice">' + escape(row['advice']) + '</p>'
         if row['status'] == 'MEETS_REQUIREMENT':
             explanation = '<details><summary>查看比较过程</summary>' + explanation + '</details>'
         trace = '<details><summary>定位与原始标注</summary><p>' + escape(row['location']) + '</p><p>' + escape(row['annotation']) + '</p><p>' + escape('；'.join(row['assumptions'])) + '</p></details>'
-        source_html += ('<p class="source-note">' + escape(row['source_note']) + '</p>') if row['source_note'] and row['status'] != 'MEETS_REQUIREMENT' else ''
+        source_html += ('<details class="source-note"><summary>表注与适用说明</summary><p>' + escape(row['source_note']) + '</p></details>') if row['source_note'] and row['status'] != 'MEETS_REQUIREMENT' else ''
         headline += '<tr data-result-status="'+row['status']+'"><td>' + escape(raw['title']) + '<small><br>' + escape(row['id']) + '</small>' + trace + '</td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
     headline += '</tbody></table></div>'
     # Keep the report frame, and present one result table. Full audit facts remain
@@ -204,7 +240,13 @@ def render_project_report(report, state, interactive=True):
             locations=' / '.join('PDF '+str(l['pdf_page'])+'，印刷页 '+str(l['printed_page']) for l in parent['source_locations'])
             extra+='<details><summary>'+escape(parent['title']+' · '+locations)+'</summary><pre>'+escape(parent.get('curated_text',''))+'</pre></details>'
     html = html.replace('</style>', (SOURCE / 'static/project-ai.css').read_text(encoding='utf-8') + '</style>', 1)
-    return html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
+    html = html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
+    # PDF/print retains complete normative notes while restoring the screen view.
+    print_notes = """<script>(()=>{let previous=null;
+window.addEventListener('beforeprint',()=>{if(previous)return;previous=[...document.querySelectorAll('details.source-note')].map(node=>[node,node.open]);for(const [node] of previous)node.open=true;});
+window.addEventListener('afterprint',()=>{for(const [node,opened] of previous||[])node.open=opened;previous=null;});
+})();</script>"""
+    return html.replace('</body>', print_notes + '</body>')
 
 
 def install_project_routes(app, store=STORE):

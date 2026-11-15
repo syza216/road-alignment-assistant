@@ -5,6 +5,11 @@ const taskNames={EXPERIMENT:'检索对照实验',PDF_PARSE:'PDF逐页解析',CAD
 const methods={ABLATION_BASELINE:'混合检索 · 关闭关联补充',BM25_RAW:'关键词检索 · 原始前五项',CANDIDATE_POLICY:'候选策略 · 反馈后补充',HYBRID_EXPANDED:'混合检索 · 默认关联补充',LIGHTRAG_EXPANDED:'LightRAG · 关联补充'};
 $(view+'-view').hidden=false;$('title').textContent=titles[view][0];$('description').textContent=titles[view][1];document.title=titles[view][0]+' · 道路线形核对';document.querySelector(`nav a[href="/${view}"]`).setAttribute('aria-current','page');
 function message(text,error=false){$('message').textContent=text;$('message').className=error?'error':'';}
+function experimentMetrics(evaluation){
+ const inside=evaluation.details.filter(r=>r.required_ids.length),outside=evaluation.details.filter(r=>!r.required_ids.length);
+ const rate=key=>inside.length?(inside.reduce((sum,r)=>sum+(r[key]??0),0)/inside.length*100).toFixed(1)+'%':'—';
+ return [rate('recall_at_5'),rate('evidence_recall'),inside.filter(r=>r.complete).length+'/'+inside.length,outside.filter(r=>r.status==='OUT_OF_SCOPE'&&r.status_ok).length+'/'+outside.length].map(v=>'<td>'+v+'</td>').join('');
+}
 async function api(url,data){const r=await fetch(url,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const j=await r.json();if(!r.ok)throw Error(typeof j.detail==='string'?j.detail:JSON.stringify(j.detail));return j;}
 async function action(fn){if(busy)return;busy=true;$('undo-report-delete').disabled=true;$('refresh').disabled=true;reportBatch?.setBusy(true);try{message('正在处理…');await fn();}catch(e){message(e.message,true);}finally{busy=false;$('undo-report-delete').disabled=false;$('refresh').disabled=false;reportBatch?.setBusy(false);}}
 function reportRows(){
@@ -17,6 +22,10 @@ function reportRows(){
 }
 
 function render(){
+ const dataset=state.dataset_info;
+ const author=dataset?.authorship==='ASSISTANT_CURATED_NOT_INDEPENDENT_HUMAN_GROUND_TRUTH'?'助手整理的教学评价集':dataset?.authorship;
+ $('dataset-status').textContent=dataset?`${dataset.filename} · ${dataset.questions} 道问题（开发 ${dataset.splits.development} / 验证 ${dataset.splits.validation} / 最终 ${dataset.splits.final}）· ${dataset.numeric_cases} 个数值案例。标签来源：${author}`:(state.dataset_error||'尚未导入评价集。请从原电脑导出，或使用组内提供的评价文件。');
+ $('dataset-export').hidden=!state.dataset;
  $('active-policy').textContent='当前策略：'+(state.active==='BASELINE'?'默认证据补充':state.active.slice(0,12));
  const selection=$('candidate').value;$('candidate').innerHTML='<option value="BASELINE">默认策略（保留依赖补充）</option>'+state.experiments.filter(e=>e.gate_passed).map(e=>`<option value="${e.id}">${esc(e.created)} · ${e.id.slice(0,8)}</option>`).join('');if([...$('candidate').options].some(o=>o.value===selection))$('candidate').value=selection;
  $('run-experiment').disabled=!state.dataset||state.tasks.some(t=>t.kind==='EXPERIMENT'&&['QUEUED','RUNNING'].includes(t.status));
@@ -30,7 +39,8 @@ const removal=window.ListActions({key:'removed-report-batch',undoButton:$('undo-
  refresh,notify:message,run:action});
 reportBatch=window.ListSelection($('reports-view'),{onDelete:rows=>action(()=>removal.removeMany(rows))});
 $('refresh').onclick=()=>action(async()=>{await refresh();message('记录已刷新。');});$('report-filter').oninput=reportRows;$('show-history').onchange=reportRows;
-$('run-experiment').onclick=()=>action(async()=>{const t=await api('/api/workflows/experiments',{});await refresh();message('实验已加入队列：'+t.id.slice(0,12)+'；可以在后台任务页查看进度。');});
+$('dataset-form').onsubmit=e=>{e.preventDefault();action(async()=>{const file=$('dataset-file').files[0];if(!file)throw Error('请选择评价集 JSON 文件。');if(file.size>768*1024)throw Error('评价集最大 768KB。');await api('/api/workflows/dataset',{filename:file.name,content:await file.text()});$('dataset-form').reset();await refresh();message('评价集已保存并冻结，已有实验记录保留。');});};
+$('run-experiment').onclick=()=>action(async()=>{const t=await api('/api/workflows/experiments',{include_lightrag:$('include-lightrag').checked});await refresh();message('实验已加入队列：'+t.id.slice(0,12)+'；可以在后台任务页查看进度。');});
 async function activate(rollback){if(!$('activation-form').reportValidity())return;await action(async()=>{await api('/api/workflows/activate',{candidate_id:$('candidate').value,expected_id:state.active,actor:$('actor').value,note:$('activation-note').value,human_attestation:$('attestation').checked,rollback});$('attestation').checked=false;await refresh();message(rollback?'策略已回退，记录已保存。':'策略已启用，数值规则保持独立。');});}
 $('activation-form').onsubmit=e=>{e.preventDefault();activate(false);};$('rollback').onclick=()=>activate(true);
 $('feedback-form').onsubmit=e=>{e.preventDefault();action(async()=>{await api('/api/workflows/feedback',{query_run_id:$('query-run').value.trim(),type:$('feedback-type').value,expected_ids:$('expected').value.split(/[,，]/).map(s=>s.trim()).filter(Boolean),actor:$('feedback-actor').value,note:$('feedback-note').value});message('反馈已保存并绑定原检索记录。');});};
@@ -40,7 +50,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
  if(b.dataset.deleteReport)action(()=>removal.remove(reports.find(r=>r.id===b.dataset.deleteReport)));
  if(b.dataset.replay)action(async()=>{const r=await api('/api/report-center/'+b.dataset.replay+'/replay',{});message('重放结果：'+r.body.status+'；'+r.body.rows+' 项计算。');});
  if(b.dataset.task)action(async()=>{await api('/api/workflows/tasks/'+b.dataset.task+'/'+b.dataset.action,{});await refresh();message(b.dataset.action==='cancel'?'已请求取消；正在执行的原子步骤会先保存。':'任务已重新排队。');});
- if(b.dataset.experiment)action(async()=>{const a=await api('/api/workflows/artifacts/'+b.dataset.experiment),r=a.body;$('experiment-detail').innerHTML='<h3>检索方法对照</h3><p>'+esc(r.notice)+'</p><div class="table-scroll"><table><tr><th>方法</th><th>Recall@5</th><th>补充后证据召回</th><th>完整率</th></tr>'+Object.entries(r.evaluations).map(([k,v])=>'<tr><td>'+esc(methods[k]||k)+'</td>'+['recall_at_5','evidence_recall','complete_rate'].map(f=>'<td>'+((v.summary[f]??0)*100).toFixed(1)+'%</td>').join('')+'</tr>').join('')+'</table></div><p>数值回归：'+r.numeric_regression.passed+'/'+r.numeric_regression.count+'；云端调用：0。</p><details><summary>冻结版本摘要</summary><p>'+esc(r.frozen_sha256)+'</p></details>';message('实验指标已载入。');});
+ if(b.dataset.experiment)action(async()=>{const a=await api('/api/workflows/artifacts/'+b.dataset.experiment),r=a.body;$('experiment-detail').innerHTML='<h3>检索方法对照</h3><p>'+esc(r.notice)+'</p><div class="table-scroll"><table><tr><th>方法</th><th>Recall@5</th><th>补充后证据召回</th><th>范围内证据完整</th><th>范围外拒答</th></tr>'+Object.entries(r.evaluations).map(([k,v])=>'<tr><td>'+esc(methods[k]||k)+'</td>'+experimentMetrics(v)+'</tr>').join('')+'</table></div><p>数值回归：'+r.numeric_regression.passed+'/'+r.numeric_regression.count+'；云端调用：0。</p><details><summary>冻结版本摘要</summary><p>'+esc(r.frozen_sha256)+'</p></details>';message('实验指标已载入。');});
 });
 action(async()=>{await refresh();if(view!=='reports'){const docs=(await api('/api/documents')).documents;for(const id of ['policy-document','index-document'])$(id).innerHTML=docs.map(d=>`<option value="${esc(d.id)}">${esc(d.title||d.filename||d.id)}</option>`).join('');}message('');});
 setInterval(()=>{if(view==='tasks'&&!document.hidden)refresh().catch(e=>message(e.message,true));},4000);

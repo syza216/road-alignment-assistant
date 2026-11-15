@@ -73,7 +73,7 @@ def install_semantic_routes(app,store=STORE,projects=None):
             result=read(drawing_id,result_id);normalized=to_design(result,options.ordinary_slopes)
             saved=projects.save_revision(options.project_id,options.expected_revision,normalized,
                 {'format':'CAD_SEMANTIC','drawing_id':drawing_id,'interpretation_id':result_id,
-                 'source_sha256':result['source_sha256'],'recognizer':VERSION},'IMPORT_CAD_SEMANTIC')
+                 'source_sha256':result['source_sha256'],'recognizer':result.get('version','UNKNOWN')},'IMPORT_CAD_SEMANTIC')
             return project_status(projects.get(options.project_id),projects)|{'save':saved}
         return await run_in_threadpool(lambda:act(action))
 

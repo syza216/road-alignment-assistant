@@ -14,8 +14,14 @@ from audit_service import replay
 from course_assessment import assess
 from policy_lab import load_dataset,apply_policy,DEFAULT
 from workflow_worker import enqueue,notify,start,stop,cancel_task
+from evaluation_dataset import register as register_dataset, summary as dataset_summary, export as export_evaluation, MAX_BYTES
 
 class Empty(StrictModel):pass
+class DatasetImport(StrictModel):
+    filename:str=Field(min_length=1,max_length=180)
+    content:str=Field(min_length=1,max_length=MAX_BYTES)
+class ExperimentRequest(StrictModel):
+    include_lightrag:bool=False
 class Activation(StrictModel):
     candidate_id:str=Field(min_length=1,max_length=40)
     expected_id:str=Field(min_length=1,max_length=40)
@@ -42,6 +48,11 @@ def install_workflow_routes(app):
     from knowledge_store import ChunkStore
     from rag_service import RetrievalService
     service=RetrievalService(ChunkStore(documents))
+    def require_chunks(document_id):
+        try:snapshot=service.chunks.load(document_id)
+        except OSError:raise ValueError('规范切片文件无法读取，请在规范资料页检查文件或重新导入。') from None
+        if snapshot is None:raise ValueError('该规范还没有可用切片，请先在规范资料页完成整理和切片。')
+        return snapshot
     @app.get('/experiments')
     @app.get('/reports')
     @app.get('/tasks')
@@ -50,24 +61,53 @@ def install_workflow_routes(app):
     def status():
         def action():
             events=STORE.events();registration=STORE.setting('dataset')
+            dataset=None;dataset_error=None
+            if registration:
+                try:
+                    data,fingerprint=load_dataset()
+                    snapshot=service.chunks.load(data['document_id'])
+                    from evaluation_dataset import validate_dataset
+                    if snapshot is None:raise ValueError('请先导入评价集对应的规范切片。')
+                    validate_dataset(data,snapshot)
+                    dataset=dataset_summary(data,fingerprint,registration.get('filename','evaluation.json'))
+                except (ValueError,KeyError,OSError) as error:dataset_error=str(error)
             return {'active':STORE.setting('active','BASELINE'),'tasks':STORE.tasks(),
                 'experiments':[{'id':a['id'],'created':a['created'],'sha256':a['sha256'],
                     **{k:a['body'][k] for k in ('gate_passed','checks','final_set_usage','policy')}} for a in STORE.artifacts('EXPERIMENT')],
-                'feedback_count':len(STORE.artifacts('FEEDBACK')),'events':events,'dataset':bool(registration),
+                'feedback_count':len(STORE.artifacts('FEEDBACK')),'events':events,'dataset':bool(dataset),
+                'dataset_info':dataset,'dataset_error':dataset_error,
                 'cloud_calls':0,'notice':'策略实验只影响证据补充，不修改数值规则；主规范检索默认保留依赖补充。'}
         return safe_action(action)
+    @app.post('/api/workflows/dataset')
+    async def import_dataset(request:Request):
+        data=await payload(request,DatasetImport)
+        return safe_action(lambda:register_dataset(data.content,data.filename,service.chunks,STORE))
+    @app.get('/api/workflows/dataset/export')
+    def export_dataset():
+        data=safe_action(lambda:export_evaluation(STORE))
+        return JSONResponse(data,headers={'Content-Disposition':'attachment; filename="retrieval-evaluation.json"'})
     @app.get('/api/workflows/artifacts/{identity}')
     def artifact(identity:str):return safe_action(lambda:STORE.artifact(identity))
     @app.post('/api/workflows/experiments')
     async def experiment(request:Request):
-        await payload(request,Empty)
+        request_data=await payload(request,ExperimentRequest)
         def action():
-            data,hash_=load_dataset();return enqueue('EXPERIMENT',{'dataset_sha256':hash_,'catalog_sha256':RULES.bundle()['catalog_sha256']})
+            from evaluation_dataset import validate_dataset
+            data,hash_=load_dataset();snapshot=require_chunks(data['document_id'])
+            validate_dataset(data,snapshot)
+            from semantic_index import model_info
+            try:
+                info=model_info();service.index.load(data['document_id'],snapshot,info)
+                if request_data.include_lightrag:service.adapter.load(snapshot)
+            except (OSError,RuntimeError) as error:
+                raise HTTPException(503,'本地向量服务或所选索引未就绪，请在后台任务中建立索引后重试。') from error
+            return enqueue('EXPERIMENT',{'dataset_sha256':hash_,'catalog_sha256':RULES.bundle()['catalog_sha256'],
+                                        'include_lightrag':request_data.include_lightrag})
         return safe_action(action)
     @app.post('/api/workflows/index')
     async def index(request:Request):
         data=await payload(request,IndexTask)
-        return safe_action(lambda:enqueue(data.kind,{'document_id':data.document_id,'chunks_revision':service.chunks.load(data.document_id)['revision']}))
+        return safe_action(lambda:enqueue(data.kind,{'document_id':data.document_id,'chunks_revision':require_chunks(data.document_id)['revision']}))
     @app.post('/api/workflows/tasks/{identity}/{action}')
     async def task_action(identity:str,action:str,request:Request):
         await payload(request,Empty)
@@ -79,7 +119,7 @@ def install_workflow_routes(app):
         def action():
             if not data.rollback and data.candidate_id!='BASELINE':
                 candidate=STORE.artifact(data.candidate_id)['body']
-                if candidate['catalog_sha256']!=RULES.bundle()['catalog_sha256'] or candidate['chunks_revision']!=service.chunks.load(candidate['document_id'])['revision']:
+                if candidate['catalog_sha256']!=RULES.bundle()['catalog_sha256'] or candidate['chunks_revision']!=require_chunks(candidate['document_id'])['revision']:
                     raise ValueError('策略评价对应来源已变化，需重新评价。')
             return STORE.activate(**data.model_dump(exclude={'human_attestation'}),attested=data.human_attestation)
         return safe_action(action)
@@ -87,7 +127,7 @@ def install_workflow_routes(app):
     async def feedback(request:Request):
         data=await payload(request,Feedback)
         def action():
-            result=service.run(data.query_run_id);snapshot=service.chunks.load(result['document_id'])
+            result=service.run(data.query_run_id);snapshot=require_chunks(result['document_id'])
             if not set(data.expected_ids).issubset({p['entry_id'] for p in snapshot['parents']}):raise ValueError('反馈引用包含未知证据编号。')
             return STORE.put('FEEDBACK',data.model_dump()|{'question':result['question'],'chunks_revision':result['chunks_revision'],
                 'actual_ids':[p['entry_id'] for p in result['evidence']], 'source_run_sha256':__import__('design_schema').digest(result),
@@ -101,7 +141,7 @@ def install_workflow_routes(app):
             active=STORE.setting('active','BASELINE');policy=DEFAULT
             if active!='BASELINE':
                 record=STORE.artifact(active)['body']
-                if record['chunks_revision']!=service.chunks.load(data.document_id)['revision']:raise ValueError('活动策略来源过期。')
+                if record['chunks_revision']!=require_chunks(data.document_id)['revision']:raise ValueError('活动策略来源过期。')
                 policy=record['policy']
             result=service.query(data.document_id,data.question,'HYBRID')
             return STORE.put('POLICY_QUERY',{'query_run_id':result['run_id'],'question':data.question,'active':active,
@@ -144,9 +184,14 @@ def install_workflow_routes(app):
         return safe_action(lambda:STORE.put('REPLAY',replay(PROJECTS.report(identity))))
     @app.get('/api/workflows/experiments/{identity}/report')
     def experiment_report(identity:str):
+        from retrieval_metrics import metrics
         a=safe_action(lambda:STORE.artifact(identity))
         if a['kind']!='EXPERIMENT':raise HTTPException(404,'不是实验报告。')
         b=a['body'];rows=''
         for name,item in b['evaluations'].items():
-            s=item['summary'];rows+='<tr>'+''.join('<td>'+escape(str(x))+'</td>' for x in (name,s['count'],s['recall_at_5'],s['evidence_recall'],s['complete_rate']))+'</tr>'
-        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>检索与策略实验报告</title><style>body{font:16px/1.65 sans-serif;max-width:1100px;margin:35px auto;padding:20px}td,th{padding:10px;border:1px solid #ccd}table{border-collapse:collapse}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none}}</style><button onclick="print()">打印 / 保存PDF</button><h1>检索与策略实验报告</h1><p>'+escape(b['notice'])+'</p><p>标签：助手整理，未独立人工复核。冻结摘要：'+escape(b['frozen_sha256'])+'</p><table><tr><th>方法</th><th>问题数</th><th>Recall@5</th><th>证据召回</th><th>完整率</th></tr>'+rows+'</table><p>启用门槛：'+str(b['gate_passed'])+'；数值边界通过 '+str(b['numeric_regression']['passed'])+'/'+str(b['numeric_regression']['count'])+'</p><details><summary>完整结果与追踪记录</summary><pre>'+escape(json.dumps(b,ensure_ascii=False,indent=2))+'</pre></details>')
+            s=metrics(item['details'])
+            percent=lambda x:'—' if x is None else f'{x:.1%}'
+            complete=f"{s['complete_evidence_numerator']}/{s['complete_evidence_denominator']} ({percent(s['complete_evidence_rate'])})"
+            refused=f"{s['refusal_numerator']}/{s['refusal_denominator']} ({percent(s['out_of_scope_refusal_rate'])})"
+            rows+='<tr>'+''.join('<td>'+escape(str(x))+'</td>' for x in (name,s['total_questions'],percent(s['direct_recall_macro']),percent(s['evidence_recall_macro']),complete,refused))+'</tr>'
+        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>检索与策略实验报告</title><style>body{font:16px/1.65 sans-serif;max-width:1100px;margin:35px auto;padding:20px}td,th{padding:10px;border:1px solid #ccd}table{border-collapse:collapse}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none}}</style><button onclick="print()">打印 / 保存PDF</button><h1>检索与策略实验报告</h1><p>'+escape(b['notice'])+'</p><p>标签：助手整理，未独立人工复核。冻结摘要：'+escape(b['frozen_sha256'])+'</p><table><tr><th>方法</th><th>问题数</th><th>Recall@5</th><th>证据召回</th><th>范围内证据完整</th><th>范围外拒答</th></tr>'+rows+'</table><p>直接召回与证据完整率只统计范围内问题；范围外拒答单列分母。候选从开发集反馈生成，验证与最终集分别评估。</p><p>启用门槛：'+str(b['gate_passed'])+'；数值边界通过 '+str(b['numeric_regression']['passed'])+'/'+str(b['numeric_regression']['count'])+'</p><details><summary>完整结果与追踪记录</summary><pre>'+escape(json.dumps(b,ensure_ascii=False,indent=2))+'</pre></details>')

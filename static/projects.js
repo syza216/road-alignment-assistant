@@ -30,7 +30,7 @@
     if(busy){flow.set({step:3,title:'正在保存或计算',detail:$('project-message').textContent||'请稍候，完成后将显示比较结果。',label:'处理中，请稍候…',disabled:true});return;}
     if(!project){flow.set({step:1,title:'先选择一个项目或上传新文件',detail:'已有项目可以从左侧打开；从头开始时，上传自己的图纸即可。',label:'从新文件开始 →',action:()=>location.assign('/start')});return;}
     if(!project.current){flow.set({step:2,title:'项目已创建，接下来导入图纸',detail:'上传一份DWG或DXF，或者导入已经整理好的参数文件。',label:'选择图纸文件 →',action:()=>$('project-cad-file').click()});return;}
-    if(lastResult&&!dirty){const s=lastResult.summary,missing=missingConditions();flow.set({step:4,title:'检查完成：'+lastResult.summaryText,detail:s.INCOMPLETE?'结果已列出未确认条件或缺失信息；数值比较与采用条件分别说明。':'黄色表示低于一般值，红色表示越过极限值、最小值或上限。展开结果可查看标注、差值及规范依据。',label:s.INCOMPLETE?'查看需要补充的内容 →':'查看完整报告 →',action:()=>s.INCOMPLETE?flow.focus(missing.length?missing[0][0]:'common-pending'):location.assign(lastResult.url),secondary:{label:s.INCOMPLETE?'查看当前报告':'调整设计条件',action:()=>s.INCOMPLETE?location.assign(lastResult.url):flow.focus('conditions-section')}});return;}
+    if(lastResult&&!dirty){const s=lastResult.summary,missing=missingConditions();flow.set({step:4,title:'检查完成：'+lastResult.summaryText,detail:s.INCOMPLETE?'结果已列出未确认条件或缺失信息；数值比较与采用条件分别说明。':'黄色表示低于一般值，红色表示越过极限值、最小值或上限。展开结果可查看标注、差值及规范依据。',label:s.INCOMPLETE?'查看需要补充的内容 →':'查看完整报告 →',action:()=>s.INCOMPLETE?flow.focus(missing.length?missing[0][0]:!$('common-pending').hidden?'common-pending':'shared-conditions'):location.assign(lastResult.url),secondary:{label:s.INCOMPLETE?'查看当前报告':'调整设计条件',action:()=>s.INCOMPLETE?location.assign(lastResult.url):flow.focus('conditions-section')}});return;}
     const missing=missingConditions(),simulation=$('condition-mode').value==='SIMULATION';
     flow.set({step:3,title:missing.length?'补充设计条件':simulation?'演示条件已就绪，可以开始检查':'设计条件已就绪，可以开始检查',detail:missing.length?'还需填写：'+missing.map(x=>x[1]).join('、')+'。也可选择“填入模拟条件”进行方案比较。':simulation?'本次按页面中的假设条件计算，结果会明确标为条件演示。点击下方按钮保存并查看数值比较。':'点击下方按钮，保存当前条件并检查已读取的参数。',label:missing.length?'填写设计条件 →':simulation?'按模拟条件检查 →':'开始规则检查 →',action:()=>missing.length?flow.focus(missing[0][0]):$('conditions-form').requestSubmit(),secondary:{label:missing.length?'使用模拟条件':'查看已读取参数',action:()=>missing.length?$('use-demo-conditions').click():flow.focus('measurements')}});
   }
@@ -150,6 +150,15 @@
     $('attention-empty').hidden=!only||!!$('check-table').querySelector('tbody tr:not([hidden])');
   }
   $('only-attention').addEventListener('change',filterCheckRows);
+  function sharedConditionReasons(results){
+    // Only repeated project conditions are shared. Unit, object, rule and
+    // applicability defects remain in each affected row even if wording repeats.
+    const eligible=new Set(['设计速度','正常条件','海拔','冰雪地区情况','路段类型','例外采用情况'].map(name=>name+'的来源未填写，请补充设计说明或填写依据。'));
+    eligible.add('当前使用模拟条件；实际项目请按设计说明填写条件后重新检查。');
+    eligible.add('设计速度未填写，无法选择规范表格列。');
+    const counts=new Map();for(const row of results)for(const reason of new Set(row.reasons))if(eligible.has(reason))counts.set(reason,(counts.get(reason)||0)+1);
+    return new Map([...counts].filter(([,count])=>count>1).map(([reason,count],index)=>[reason,{number:index+1,count}]));
+  }
   function renderCheck(r,assessment){
     flowStep(4);
     $('check-result').hidden=false;const summary=assessment.summary,byId=new Map(assessment.results.map(v=>[v.id,v]));
@@ -157,16 +166,24 @@
     $('formal-summary').textContent=assessment.notice;
     $('assessment-conditions').textContent=assessment.condition_notice;
     $('assessment-legend').innerHTML=assessment.legend.map(x=>'<li>'+esc(x)+'</li>').join('');
-    const pending=[...new Set(assessment.results.flatMap(v=>v.reasons))];$('common-pending').hidden=!pending.length;
+    const shared=sharedConditionReasons(assessment.results);
+    let sharedBox=$('shared-conditions');if(!sharedBox){sharedBox=document.createElement('aside');sharedBox.id='shared-conditions';sharedBox.className='shared-conditions';$('common-pending').before(sharedBox);}
+    sharedBox.hidden=!shared.size;
+    sharedBox.innerHTML=shared.size?'<h3>多项共用的条件说明</h3><ol>'+[...shared].map(([reason,item])=>`<li id="shared-condition-${item.number}"><strong>说明 ${item.number} · 影响 ${item.count} 项：</strong>${esc(reason)}</li>`).join('')+'</ol><p>各参数行标明适用的说明编号。补齐这些条件后重新检查；单项问题仍列在对应参数下。</p>':'';
+    const pending=[...new Set(assessment.results.flatMap(v=>v.reasons).filter(reason=>!shared.has(reason)))];$('common-pending').hidden=!pending.length;
     $('pending-reasons').innerHTML=pending.map(p=>'<li>'+esc(p)+'</li>').join('');
     $('check-table').innerHTML=table(['指标 / 对象','输入值','规范值','结果与原因','规范依据'],r.results.map(row=>{
       const a=byId.get(row.id);
-      let explanation=(a.reasons.length?'<p class="condition-reason">'+a.reasons.map(esc).join('；')+'</p>'+(a.comparison_status?'<p>按所填条件比较：'+esc(a.comparison_label)+'</p>':''):'')+'<p>'+esc(a.explanation)+'</p><p class="result-advice">'+esc(a.advice)+'</p>';
+      const local=a.reasons.filter(reason=>!shared.has(reason)),common=a.reasons.filter(reason=>shared.has(reason)).map(reason=>shared.get(reason).number);
+      let reasons=local.length?'<p class="condition-reason">'+local.map(esc).join('；')+'</p>':'';
+      if(common.length)reasons+='<p class="shared-condition-links">共用条件见说明 '+common.map(n=>`<a href="#shared-condition-${n}">${n}</a>`).join('、')+'。</p>';
+      let explanation=(a.reasons.length?reasons+(a.comparison_status?'<p>按所填条件比较：'+esc(a.comparison_label)+'</p>':''):'')+'<p>'+esc(a.explanation)+'</p>';
+      if(!(common.length&&!local.length&&a.status==='CONDITIONS_UNCONFIRMED'))explanation+='<p class="result-advice">'+esc(a.advice)+'</p>';
       if(a.status==='MEETS_REQUIREMENT')explanation='<details><summary>查看比较过程</summary>'+explanation+'</details>';
       return [esc(row.title)+'<small>'+esc(row.id)+'</small><details class="row-trace"><summary>定位与原始标注</summary><p>'+esc(a.location)+'</p><p>'+esc(a.annotation)+'</p><p>'+a.assumptions.map(esc).join('；')+'</p></details>',
       esc(format(row.input_value)+' '+row.input_unit),esc(a.threshold_text).replaceAll('；','<br>'),
       '<span data-result-status="'+esc(a.status)+'" class="result-badge '+esc(a.tone)+'">'+esc(a.label)+'</span>'+explanation+'<button type="button" class="ai-row-question" data-ai-item="'+esc(row.id)+'">问 AI 这一项</button>',
-      (row.source?`<a href="/documents?document=${esc(row.source.document_id)}&page=${Number(row.source.pdf_page)}" target="_blank" rel="noopener">${esc(a.basis_text)}</a>`:esc(a.basis_text))+(a.source_note&&a.status!=='MEETS_REQUIREMENT'?'<p class="source-note">'+esc(a.source_note)+'</p>':'')];
+      (row.source?`<a href="/documents?document=${esc(row.source.document_id)}&page=${Number(row.source.pdf_page)}" target="_blank" rel="noopener">${esc(a.basis_text)}</a>`:esc(a.basis_text))+(a.source_note&&a.status!=='MEETS_REQUIREMENT'?'<details class="source-note"><summary>表注与适用说明</summary><p>'+esc(a.source_note)+'</p></details>':'')];
     }));
     $('check-table').querySelector('table')?.classList.add('assessment-table');
     filterCheckRows();
@@ -262,6 +279,10 @@
   });});
   $('check-links').addEventListener('click',e=>{if(e.target.closest('a'))flowStep(5);});
   $('check-project').addEventListener('click',()=>operation(checkCurrent));
+  // Keep complete normative notes in PDF/print, then restore the screen state.
+  let printNotes=null;
+  window.addEventListener('beforeprint',()=>{if(printNotes)return;printNotes=[...document.querySelectorAll('details.source-note')].map(node=>[node,node.open]);for(const [node] of printNotes)node.open=true;});
+  window.addEventListener('afterprint',()=>{for(const [node,opened] of printNotes||[])node.open=opened;printNotes=null;});
   controls();
   (async()=>{try{schema=await api('/api/projects/schema');const wanted=new URLSearchParams(location.search).get('project');await reloadList(wanted);
     if(wanted){$('project-list').value=wanted;await loadProject(wanted);if(project.removed_from_list)notify('此项目已从列表删除，历史链接仍可查看。');}controls();

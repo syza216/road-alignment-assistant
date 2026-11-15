@@ -94,7 +94,12 @@ def make_design(folder):
             'unit':'%' if metric=='max_grade' else 'm','unit_basis':basis,
             'source':{'kind':'JSON','file_name':'example-design.json','role_basis':basis}}
         if metric=='horizontal_curve_length':item.update(deflection_angle_deg=20.0,includes_transitions=True)
-        if metric=='min_grade_length':item['grade_segment_kind']='ORDINARY'
+        if metric=='min_grade_length':
+            item['grade_segment_kind']='ORDINARY'
+            # The synthetic file explicitly names this category; it is not an
+            # approval of a real road. The dataset and conditions stay simulated.
+            item['source']['role_basis']={'kind':'FILE_DECLARED',
+                'evidence_ref':'example-design.json: min_grade_length.grade_segment_kind=ORDINARY（合成示例）'}
         measures.append(item)
     measures.append({**measures[0],'id':'radius-below-example-limit','value':150.0})
     value=DesignData.model_validate({'schema_version':2,'case_id':'synthetic-example','title':'合成示例 · 七类参数',

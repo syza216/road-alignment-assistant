@@ -5,6 +5,7 @@ from pathlib import Path
 from knowledge_store import ChunkStore
 from retrieval_common import fingerprint
 from runtime_paths import SOURCE
+from rag_terms import METRICS
 
 FILE=SOURCE/'cases/design-issues-v1.json'
 
@@ -18,6 +19,32 @@ def _load(path,mtime):
     return data
 
 def load_cases():return _load(str(FILE),FILE.stat().st_mtime_ns)
+
+
+def case_search_terms(cases):
+    """Scope queries to registered engineering topics, including their aliases."""
+    aliases={
+        'horizontal_radius':('半径','圆曲线','弯道','转弯'),
+        'horizontal_curve_length':('平曲线','平面弯道','缓和曲线','回旋线','转角'),
+        'max_grade':('纵坡','坡度','高原','冰雪','积雪','冰冻'),
+        'min_grade_length':('坡长','坡段','变坡点'),
+        'crest_radius':('凸形','竖曲线'),
+        'sag_radius':('凹形','竖曲线'),
+        'vertical_curve_length':('竖曲线',),
+    }
+    categories={'UNIT':('单位','毫米','厘米'),'MISSING':('设计速度',)}
+    terms=set()
+    for case in cases:
+        terms.add(case['title'])
+        terms.add(METRICS[case['metric']])
+        terms.update(aliases.get(case['metric'],()))
+        terms.update(categories.get(case['category'],()))
+        extra=case.get('aliases',[])
+        if not isinstance(extra,list) or any(not isinstance(s,str) or not s.strip() for s in extra):
+            raise ValueError('案例检索别名必须是非空文字列表。')
+        terms.update(s.strip() for s in extra)
+    return sorted(terms)
+
 
 class IssueChunks(ChunkStore):
     retrieval_scope='CASES'
@@ -43,7 +70,7 @@ class IssueChunks(ChunkStore):
                 'metric_ids':[case['metric']],'retrieval_text':text,'source_locations':locations,'review_state':'UNVERIFIED'})
         payload={'document_id':document_id,'document_version':core['document_version'],'chunker_version':'issue-semantic-v1',
             'parents':case_parents+core['parents'],'chunks':chunks,'relations':relations+core['relations'],'exclusions':core['exclusions'],
-            'search_terms':['案例','问题','半径','圆曲线','纵坡','坡长','竖曲线','缓和','回旋线','单位','设计速度','转角','隧道','桥梁','高原','冰雪'],
+            'search_terms':case_search_terms(data['cases']),
             'title':data['title'],'review_state':'UNVERIFIED','formal_rules_activated':0,'reference_only':True,
             'notice':'教学案例及建议；原页链接是所引用规范依据的位置，不代表案例写在规范中。',
             'out_of_scope_notice':'案例库只覆盖登记的18类线形及输入质量问题，未找到对应范围。'}

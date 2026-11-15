@@ -90,6 +90,7 @@ class RetrievalService:
                 for row in rows for v in [json.loads(row[0])]]
 
     def run(self,run_id):
+        if not self.database.is_file():raise KeyError(run_id)
         with sqlite3.connect(self.database,timeout=20) as db:
             row=db.execute('SELECT result_json FROM retrieval_runs WHERE id=?',(run_id,)).fetchone()
         if not row:raise KeyError(run_id)

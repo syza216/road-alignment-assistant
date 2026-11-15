@@ -4,15 +4,14 @@ Drawing coordinates locate annotations only. Engineering values come from labels
 attribute groups and dimension overrides, never from the plotting scale.
 """
 from collections import defaultdict, Counter
-from hashlib import sha256
 import math
 import re
 import unicodedata
 
-from cad_geometry import load, walk, text_record, TEXT
+from cad_geometry import load, walk
 from design_schema import normalize_design
 
-VERSION = 'drawing-semantics-1'
+VERSION = 'drawing-semantics-2'
 NUM = r'[+-]?\d+(?:\.\d+)?'
 STATION = re.compile(r'(?P<route>[A-Z0-9]*?)K(?P<km>\d+)\+(?P<m>\d+(?:\.\d+)?)', re.I)
 
@@ -51,11 +50,13 @@ def check(kind, label, actual, expected, tolerance, refs):
 
 def profile(texts, unit):
     """Find labelled grade/length bands, including split-sheet total annotations."""
+    length_tolerance = .03 / {'m':1.,'cm':.01,'mm':.001}[unit]
     headers = [t for t in texts if re.search(r'坡度.*坡长|纵坡.*坡长|grade.*length', clean(t['text']), re.I)]
-    portions = []; issues = []; checks = []
-    for header in headers:
+    portions = []; issues = []; checks = []; bands = []
+    for band_id, header in enumerate(headers):
         x, y = pos(header); h = height(header)
         next_x = min([pos(t)[0] for t in headers if pos(t)[0]>x+h and abs(pos(t)[1]-y)<2*h] or [float('inf')])
+        bands.append({'id':band_id,'x_min':x,'x_max':next_x,'y':y,'h':h})
         band = [t for t in texts if x+2*h < pos(t)[0] < next_x and abs(pos(t)[1]-y)<3*h]
         grades = [t for t in band if .45*h < pos(t)[1]-y < 2*h and re.fullmatch(NUM+r'%?', clean(t['text']))]
         lengths = [t for t in band if .45*h < y-pos(t)[1] < 2*h and re.fullmatch(NUM+r'(?:\('+NUM+r'\))?(?:m)?', clean(t['text']))]
@@ -69,20 +70,21 @@ def profile(texts, unit):
             if not (0<part<=total and abs(float(clean(g['text']).rstrip('%')))<=100): continue
             portions.append({'grade_pct':float(clean(g['text']).rstrip('%')), 'part':part, 'length':total,
                              'split':len(nums)>1, 'x':pos(g)[0], 'y':y, 'h':h,
-                             'evidence':[evidence(g),evidence(length),evidence(header)]})
+                             'evidence':[evidence(g),evidence(length),evidence(header)],'_bands':[band_id]})
     # Group page rows top-to-bottom, then left-to-right. Never depend on entity order.
     portions.sort(key=lambda p:(-round(p['y']/max(p['h']*4,1e-8)), p['x']))
     grades=[]
     for p in portions:
         if (grades and p['split'] and grades[-1]['split'] and p['grade_pct']==grades[-1]['grade_pct']
-                and p['length']==grades[-1]['length'] and grades[-1]['part_sum']<p['length']-.02):
+                and p['length']==grades[-1]['length'] and grades[-1]['part_sum']<p['length']-length_tolerance):
             grades[-1]['part_sum']+=p['part']; grades[-1]['evidence']+=p['evidence']; grades[-1]['xs'].append(p['x'])
+            grades[-1]['_bands']=sorted(set(grades[-1]['_bands']+p['_bands']))
         else:
             grades.append({**p, 'part_sum':p['part'], 'xs':[p['x']]})
     for i,g in enumerate(grades):
         g['id']='G'+str(i+1)
         if g['split']:
-            checks.append(check('ANNOTATION',g['id']+' 跨页坡长分段之和',g['part_sum'],g['length'],.03,g['evidence']))
+            checks.append(check('ANNOTATION',g['id']+' 跨页坡长分段之和',g['part_sum'],g['length'],length_tolerance,g['evidence']))
     # Explicit labelled records support other exporters without the grade/length table layout.
     if not grades:
         for t in sorted(texts,key=lambda t:(-pos(t)[1],pos(t)[0])):
@@ -91,9 +93,33 @@ def profile(texts, unit):
             if g and length and float(length[1])>0:
                 grades.append({'id':'G'+str(len(grades)+1),'grade_pct':float(g[1]),'length':float(length[1]),
                                'xs':[pos(t)[0]],'x':pos(t)[0],'y':pos(t)[1],'h':height(t),'evidence':[evidence(t)]})
+        # Explicit grade/length labels have no table heading. Keep each drawing
+        # row separate so a stacked sheet cannot supply the neighbouring grades.
+        bands=[]
+        for g in grades:
+            nearby=[b for b in bands if abs(b['y']-g['y'])<=2*max(b['h'],g['h'])]
+            if not nearby:
+                nearby=[{'id':len(bands),'x_min':float('-inf'),'x_max':float('inf'),'y':g['y'],'h':g['h']}]
+                bands+=nearby
+            g['_bands']=[nearby[0]['id']]
     curves=[]
     for t in texts:
         s=clean(t['text'])
+        horizontal_words=r'平曲线|圆曲线|缓和曲线|horizontal'
+        vertical_words=r'(?:凸形?|凹形?)?竖曲线|凸形?|凹形?|crest|sag|vertical'
+        if re.search(horizontal_words,s,re.I):
+            # R/T also occur in horizontal-curve labels. In a combined text
+            # entity, use only the uniquely labelled vertical-curve segment.
+            markers=list(re.finditer(horizontal_words+'|'+vertical_words,s,re.I))
+            candidates=[]
+            for i,marker in enumerate(markers):
+                if not re.fullmatch(vertical_words,marker[0],re.I):continue
+                part=s[marker.start():markers[i+1].start() if i+1<len(markers) else len(s)]
+                if re.search(r'(?:R|半径)[=:\-]'+NUM,part,re.I):candidates.append(part)
+            if len(candidates)!=1:
+                if candidates:issues.append('同一标注含多条竖曲线，未自动拆分：'+t['text'])
+                continue
+            s=candidates[0]
         # Require R and T (or explicit vertical-curve wording); horizontal R/Ls is excluded.
         r=re.search(r'(?:R|半径)[=:\-]('+NUM+r')',s,re.I)
         tangent=re.search(r'(?:T|切线长)[=:\-]('+NUM+r')',s,re.I)
@@ -104,9 +130,15 @@ def profile(texts, unit):
         elif vertical_label and explicit_length:tv=float(explicit_length[1])/2
         else:continue
         if tv<=0:continue
-        radius=float(r[1]); x=pos(t)[0]
+        radius=float(r[1]); x,y=pos(t)
+        below=[b for b in bands if b['x_min']<=x<b['x_max'] and b['y']<=y+height(t)]
+        nearest_y=max((b['y'] for b in below),default=None)
+        local=[b for b in below if abs(b['y']-nearest_y)<=max(b['h'],height(t))] if below else []
+        band_id=local[0]['id'] if len(local)==1 else None
         pairs=[]
         for a,b in zip(grades,grades[1:]):
+            if band_id is None or band_id not in a['_bands'] or band_id not in b['_bands']:
+                continue
             # A PVI annotation lies between the centres of its adjacent slope labels.
             left=max(a['xs']); right=min(b['xs']); pad=8*height(t)
             if left-pad<=x<=right+pad:
@@ -122,11 +154,19 @@ def profile(texts, unit):
             refs+=a['evidence'][:2]+b['evidence'][:2]
         length=2*tv
         row={'id':'V'+str(len(curves)+1),'radius':radius,'tangent':tv,'length':length,'metric':shape,'evidence':refs}
+        if tangent and explicit_length:
+            row['annotated_length']=float(explicit_length[1])
+            consistency=check('ANNOTATION',row['id']+' 竖曲线显式L与2T',row['annotated_length'],length,length_tolerance,[evidence(t)])
+            checks.append(consistency)
+            if consistency['status']=='FAIL':
+                issues.append(row['id']+' 的显式L与2T不一致，本条竖曲线参数未送入规范比较，请对照原标注核实。')
         if delta is not None:
             checks.append(check('GEOMETRIC_IDENTITY',row['id']+' L=R×纵坡差（小坡度抛物线近似）',length,radius*abs(delta)/100,
-                                max(.03,radius*.00011),refs))
+                                max(length_tolerance,radius*.00011),refs))
         if shape is None:issues.append(row['id']+' 已提取R/T，但不能唯一确定凸形或凹形。')
         curves.append(row)
+    for g in grades:
+        g.pop('_bands',None)
     return {'grades':grades,'vertical_curves':curves,'checks':checks,'issues':issues}
 
 
@@ -272,7 +312,7 @@ def standard(path,texts,unit,targets):
             try:value=float(e.get_measurement())*float(e.override().get('dimlfac',1.))
             except (ValueError,TypeError,AttributeError):continue
         if not math.isfinite(value) or value<=0:continue
-        p=list(item['matrix'].transform(e.dxf.defpoint));near=sorted(labels,key=lambda t:math.dist(pos(t),p[:2]))
+        p=list(item['matrix'].transform(e.dxf.defpoint))
         # A dimension can span several lanes/shoulders. Nearest text is not its role.
         label='尺寸标注'
         refs=[{'text':override or str(value),'source_path':item['path'],'layer':item['layer'],'insert_wcs':list(p),'method':method}]

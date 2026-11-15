@@ -289,9 +289,21 @@ def change_conditions(design, conditions, mode, evidence_note):
     for item in new['measurements']:
         if item['source']['kind'] != 'CAD':
             continue
-        if old_unit != new_unit or (mode == 'ACTUAL' and item['unit_basis']['kind'] == 'ASSUMED'):
-            item['unit'] = new_unit
-            item['unit_basis'] = basis('UNKNOWN' if new_unit == 'UNKNOWN' else 'ASSUMED' if mode == 'SIMULATION' else 'USER_RECORDED',
+        if item['metric'] == 'max_grade' or item['unit'] in ('%', 'ratio'):
+            if mode == 'ACTUAL' and item['unit_basis']['kind'] == 'ASSUMED':
+                item['unit_basis'] = basis('USER_RECORDED', evidence_note.strip() or '使用者在项目工作台确认原坡度单位。')
+            continue
+        # A CAD record may already contain converted annotation values. Re-labelling
+        # a known length here would silently change its physical value (m -> mm).
+        # Correct those units at the drawing reader, where the raw source is available.
+        if old_unit != new_unit and item['unit'] != 'UNKNOWN' and item['unit'] != new_unit:
+            raise ValueError('本项目已有明确单位的CAD长度参数，不能在条件页覆盖单位；请返回图纸读取页选择正确单位，重新读取并保存参数。')
+        assigning_unknown = item['unit'] == 'UNKNOWN' and new_unit != 'UNKNOWN'
+        confirming_assumption = mode == 'ACTUAL' and item['unit_basis']['kind'] == 'ASSUMED'
+        if assigning_unknown or confirming_assumption:
+            if assigning_unknown:
+                item['unit'] = new_unit
+            item['unit_basis'] = basis('ASSUMED' if mode == 'SIMULATION' else 'USER_RECORDED',
                                        evidence_note.strip() or ('使用者在项目工作台选择的CAD原始单位，未附外部资料' if mode == 'ACTUAL' else '项目工作台明确设置的模拟CAD原始单位'))
     return normalize_design(new)
 

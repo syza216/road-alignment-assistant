@@ -28,7 +28,7 @@ def guide():return FileResponse(SOURCE/'static/guide.html')
 
 @app.get('/api/health')
 def health():
-    return {'status':'ok','stage':'CAD_ATTRIBUTE_INSPECTION','version':'0.17.1',
+    return {'status':'ok','stage':'CAD_ATTRIBUTE_INSPECTION','version':'0.18.0',
         'capabilities':['VERSIONED_PROJECT_DATA','DWG_DXF_IMPORT','CAD_ROUTE_SELECTION',
             'PROFILE_AND_SECTION_ATTRIBUTES','SOURCE_BOUND_RULE_CHECKS','PDF_PAGE_EVIDENCE',
             'LOCAL_RETRIEVAL','RETRIEVAL_STRATEGY_EVALUATION','REPORT_BOUND_AI','REPORT_EXPORT',

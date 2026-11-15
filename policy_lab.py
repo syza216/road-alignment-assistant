@@ -1,12 +1,10 @@
 """Bounded rule-driven retrieval policy experiment; never edits numeric rules."""
 from copy import deepcopy
-from pathlib import Path
-import json
-from hashlib import sha256
 from design_schema import digest,normalize_design
 from rule_check import check_design
 from workflow_store import STORE
-from runtime_paths import RUNTIME
+from evaluation_dataset import load as load_evaluation_dataset, validate_dataset, final_was_used
+from retrieval_metrics import metrics
 
 VERSION='m7-bounded-evidence-policy-1'
 BASE={'top_k':5,'expand_dependencies':False}
@@ -26,19 +24,7 @@ def apply_policy(result,policy):
     return {'hits':hits,'evidence':evidence,'status':result['status'],'cloud_calls':0}
 
 def load_dataset(store=STORE):
-    registration=store.setting('dataset')
-    if not registration:raise ValueError('尚未登记外部评价集。')
-    path=Path(registration['path']);raw=path.read_bytes()
-    if sha256(raw).hexdigest()!=registration['sha256']:raise ValueError('评价集内容已变化，拒绝沿用旧冻结记录。')
-    data=json.loads(raw);groups={};questions=set()
-    for row in data['questions']:
-        if row['question'] in questions:raise ValueError('评价集问题重复。')
-        questions.add(row['question']);groups.setdefault(row['split'],set()).add(row['group'])
-    for a in groups:
-        for b in groups:
-            if a!=b and groups[a]&groups[b]:raise ValueError('评价集条款组跨集合泄漏。')
-    if not {'development','validation','final'}.issubset(groups):raise ValueError('缺少开发/验证/最终集合。')
-    return data,registration['sha256']
+    return load_evaluation_dataset(store)
 
 def evaluate_row(row,result,policy):
     selected=apply_policy(result,policy);found={p['entry_id'] for p in selected['evidence']};hits={p['entry_id'] for p in selected['hits']}
@@ -55,7 +41,7 @@ def summarize(rows):
     def mean(key):
         values=[r[key] for r in rows if r[key] is not None]
         return sum(values)/len(values) if values else None
-    return {'count':len(rows),'complete':sum(r['complete'] for r in rows),
+    return {**metrics(rows),'count':len(rows),'complete':sum(r['complete'] for r in rows),
         'complete_rate':sum(r['complete'] for r in rows)/len(rows) if rows else None,
         'recall_at_5':mean('recall_at_5'),'evidence_recall':mean('evidence_recall')}
 
@@ -77,30 +63,46 @@ def numeric_regression(dataset,bundle,snapshot):
     return {'count':len(rows),'passed':sum(r['passed'] for r in rows),'details':rows,
         'authorship':'ASSISTANT_DERIVED_MECHANICAL_BOUNDARIES','independent_human_review':False}
 
+def heldout_checks(candidate):
+    splits=[candidate['splits'][s] for s in ('validation','final')]
+    coverage=all(s['complete_evidence_rate'] is not None and s['complete_evidence_rate']>=.9 for s in splits)
+    refusal=all(s['out_of_scope_refusal_rate'] in (None,1.) for s in splits)
+    return coverage,refusal
+
 def run_experiment(task,service,rules,store=STORE):
     # Experimental comparisons must never inherit a previously activated policy.
     service.policy_enabled=False
     dataset,ds_hash=load_dataset(store);doc=dataset['document_id'];snapshot=service.chunks.load(doc);bundle=rules.bundle()
-    if snapshot['revision']!=dataset['chunks_revision']:raise ValueError('评价集与切片版本不同。')
+    if snapshot is None:raise ValueError('评价集对应的规范切片尚未导入。')
+    validate_dataset(dataset,snapshot)
     if task['input']['dataset_sha256']!=ds_hash or task['input']['catalog_sha256']!=bundle['catalog_sha256']:raise ValueError('任务排队后评价集或规则版本变化。')
     checkpoint=deepcopy(task.get('output') or {})
     if checkpoint and checkpoint.get('checkpoint_sha256')!=digest({k:v for k,v in checkpoint.items() if k!='checkpoint_sha256'}):
         raise ValueError('实验恢复检查点摘要不一致。')
     checkpoint.setdefault('runs',{});checkpoint.setdefault('trace',[])
+    prior_final_runs=any(key.startswith(row['id']+':') for row in dataset['questions'] if row['split']=='final' for key in checkpoint['runs'])
+    checkpoint.setdefault('prior_final_evaluated',final_was_used(store,ds_hash) or prior_final_runs)
     rows=sorted(dataset['questions'],key=lambda r:('development','validation','final').index(r['split']))
-    total=len(rows)*3;done=len(checkpoint['runs'])
+    engines=('LEXICAL','HYBRID','LIGHTRAG') if task['input'].get('include_lightrag',True) else ('LEXICAL','HYBRID')
+    total=len(rows)*len(engines);done=len(checkpoint['runs'])
     def save(stage):
         checkpoint['checkpoint_sha256']=digest({k:v for k,v in checkpoint.items() if k!='checkpoint_sha256'})
         store.progress(task['id'],stage,done,total,checkpoint)
     for split in ('development','validation','final'):
         if split!='development' and 'frozen' not in checkpoint:raise ValueError('必须先冻结候选策略。')
+        if split=='final' and 'final_started' not in checkpoint:
+            marker=store.put('FINAL_EVALUATION_STARTED',{'dataset_sha256':ds_hash,'task_id':task['id'],
+                                                       'frozen_policy_id':checkpoint['frozen']['id']})
+            checkpoint['final_started']=marker['id'];save('FINAL_EVALUATION_STARTED')
         for row in [r for r in rows if r['split']==split]:
-            for engine in ('LEXICAL','HYBRID','LIGHTRAG'):
+            for engine in engines:
                 key=row['id']+':'+engine
                 if key in checkpoint['runs']:continue
                 save('EVALUATE_'+split.upper())
                 result=service.query(doc,row['question'],engine)
-                if result['requested_engine']!=engine or (result['status']=='RETRIEVED' and result['engine']!=engine):raise ValueError('请求引擎发生降级，本次不能冒充原引擎评价。')
+                scope_rejection=result['status']=='OUT_OF_SCOPE' and result['engine']=='SCOPE_GUARD'
+                if result['requested_engine']!=engine or (result['engine']!=engine and not scope_rejection):
+                    raise ValueError('请求引擎发生降级，本次不能计为原引擎评价。')
                 checkpoint['runs'][key]=result;done+=1;save('EVALUATE_'+split.upper())
         if split=='development' and 'frozen' not in checkpoint:
             development=[evaluate_row(r,checkpoint['runs'][r['id']+':HYBRID'],BASE) for r in rows if r['split']=='development']
@@ -123,6 +125,7 @@ def run_experiment(task,service,rules,store=STORE):
     policy=validate_policy(stored['body']['proposal']['policy']);evaluations={}
     for label,engine,p in [('BM25_RAW','LEXICAL',BASE),('HYBRID_EXPANDED','HYBRID',DEFAULT),
                            ('LIGHTRAG_EXPANDED','LIGHTRAG',DEFAULT),('CANDIDATE_POLICY','HYBRID',policy),('ABLATION_BASELINE','HYBRID',BASE)]:
+        if engine not in engines:continue
         details=[evaluate_row(r,checkpoint['runs'][r['id']+':'+engine],p) for r in rows]
         evaluations[label]={'summary':summarize(details),'splits':{s:summarize([r for r in details if r['split']==s]) for s in ('development','validation','final')},'details':details}
     save('NUMERIC_REGRESSION')
@@ -130,14 +133,15 @@ def run_experiment(task,service,rules,store=STORE):
     before=evaluations['ABLATION_BASELINE'];after=evaluations['CANDIDATE_POLICY']
     nonregression=all(a['complete'] or not b['complete'] for a,b in zip(after['details'],before['details']))
     improved=all(after['splits'][s]['complete']>before['splits'][s]['complete'] for s in ('development','final'))
-    heldout_ok=all(after['splits'][s]['complete_rate']>=.9 for s in ('validation','final'))
-    gate=improved and nonregression and heldout_ok and numeric['count']>0 and numeric['count']==numeric['passed']
+    heldout_ok,refusal_ok=heldout_checks(after)
+    gate=improved and nonregression and heldout_ok and refusal_ok and numeric['count']>0 and numeric['count']==numeric['passed']
     if rules.bundle()['catalog_sha256']!=bundle['catalog_sha256'] or service.chunks.load(doc)['revision']!=snapshot['revision']:raise ValueError('实验期间来源版本变化。')
-    prior=[r for r in store.artifacts('EXPERIMENT') if r['body']['dataset_sha256']==ds_hash]
+    prior=checkpoint['prior_final_evaluated']
     result={'version':VERSION,'task_id':task['id'],'policy':policy,'frozen_policy_id':frozen['id'],
         'frozen_sha256':frozen['sha256'],'dataset_sha256':ds_hash,'document_id':doc,'chunks_revision':snapshot['revision'],
         'catalog_sha256':bundle['catalog_sha256'],'evaluations':evaluations,'numeric_regression':numeric,
-        'gate_passed':gate,'checks':{'new_group_improvement':improved,'no_regression':nonregression,'heldout_90pct':heldout_ok},
+        'engines':list(engines),'optional_methods_not_run':[] if 'LIGHTRAG' in engines else ['LIGHTRAG'],
+        'gate_passed':gate,'checks':{'new_group_improvement':improved,'no_regression':nonregression,'heldout_90pct':heldout_ok,'heldout_scope_rejection':refusal_ok},
         'final_set_usage':'REPLAY' if prior else 'FIRST_EVALUATION_AFTER_FREEZE',
         'trace':checkpoint['trace']+['EVALUATE','REQUEST_ACTIVATION' if gate else 'REJECT'],
         'authorship':dataset['authorship'],'independent_human_review':False,'cloud_calls':0,
