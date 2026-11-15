@@ -15,6 +15,7 @@ def main():
     p.add_argument('--embedding-url', help='本机 Ollama 地址，例如 http://127.0.0.1:11434')
     p.add_argument('--lightrag-python', type=Path, help='已安装 LightRAG 的独立环境 Python')
     p.add_argument('--rule-document', help='已完成整理和切片的规范编号 doc-...')
+    p.add_argument('--deepseek', action='store_true', help='在本机输入 DeepSeek 密钥，启用 Flash 总评与提问')
     args = p.parse_args(); value = settings()
     for name, path in [('converter_executable', args.autocad), ('lightrag_python', args.lightrag_python)]:
         if path is not None:
@@ -31,6 +32,15 @@ def main():
         if not re.fullmatch(r'doc-[0-9a-f]{24}', args.rule_document): p.error('规范编号格式无效。')
         value['rule_document_id'] = args.rule_document
     prepare_runtime(); target = RUNTIME / 'settings.json'
+    if args.deepseek:
+        from getpass import getpass
+        key = getpass('DeepSeek API Key（输入不显示，直接粘贴后回车）：').strip()
+        if not key or any(c.isspace() for c in key): p.error('密钥为空或含空白字符，请重新配置。')
+        key_file=RUNTIME/'deepseek.env'
+        key_file.write_text('LLM_BINDING_API_KEY='+key+'\n',encoding='utf-8')
+        atomic_json(RUNTIME/'model-config.json',{'base_url':'https://api.deepseek.com',
+                    'model':'deepseek-flash','key_reference_file':str(key_file)})
+        print('DeepSeek Flash 已配置。点击 AI 总评或提问时调用，每天最多5次。')
     if value != settings():
         if target.exists(): shutil.copy2(target, target.with_name('settings.' + datetime.now().strftime('%Y%m%d-%H%M%S-%f') + '.bak.json'))
         atomic_json(target, value)

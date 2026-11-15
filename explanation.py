@@ -85,12 +85,12 @@ def make_payload(question, context, retrieved):
             'scope':'候选教学证据，待人工复核'}
 
 
-def call_deepseek(payload, config):
+def call_deepseek(payload, config, system_prompt=SYSTEM_PROMPT):
     try:key = key_from_reference(config['key_reference_file'])
     except (OSError,KeyError):raise ExplanationError('本机密钥配置不可用，保留本地证据与计算。') from None
     if not key:
         raise ExplanationError('没有可用的本机 DeepSeek 密钥。')
-    body = {'model':config['model'],'messages':[{'role':'system','content':SYSTEM_PROMPT},
+    body = {'model':config['model'],'messages':[{'role':'system','content':system_prompt},
             {'role':'user','content':json.dumps(payload,ensure_ascii=False,separators=(',',':'))}],
             'response_format':{'type':'json_object'},'thinking':{'type':'disabled'},
             'max_tokens':512,'stream':False}

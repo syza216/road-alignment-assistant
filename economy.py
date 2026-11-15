@@ -18,8 +18,8 @@ LOCK=RLock()
 
 
 class BudgetError(ValueError):
-    def __init__(self,message,attempted=False):
-        super().__init__(message);self.attempted=attempted
+    def __init__(self,message,attempted=False,usage=None):
+        super().__init__(message);self.attempted=attempted;self.usage=usage
 
 
 def ledger_path():
@@ -59,18 +59,27 @@ def answer_with_budget(question,context,retrieved,config):
     payload=make_payload(question,context,retrieved)
     sent_ids={c['evidence_id'] for c in payload['evidence']}
     sent_retrieval={'matches':[c for c in retrieved['matches'] if c['evidence_id'] in sent_ids]}
-    cache_key=fingerprint({'payload':payload,'model':config['model'],'revision':CACHE_REVISION,
-                           'provenance':[(c['evidence_id'],c.get('source_sha256')) for c in sent_retrieval['matches']]})
+    result=complete_with_budget(payload,config,SYSTEM_PROMPT,
+        lambda raw:validate_response(raw,payload['immutable_calculation'],sent_retrieval),CACHE_REVISION,
+        [(c['evidence_id'],c.get('source_sha256')) for c in sent_retrieval['matches']])
+    return result|{'sent_evidence_ids':sorted(sent_ids)}
+
+
+def complete_with_budget(payload,config,system_prompt,validate,revision,binding):
+    """All project and legacy requests share one daily budget and lock."""
+    from explanation import call_deepseek,ExplanationError
+    cache_key=fingerprint({'payload':payload,'model':config['model'],'revision':revision,
+                          'prompt':system_prompt,'binding':binding})
     path=CACHE/(cache_key+'.json')
     with LOCK:
         if path.exists():
             try:
                 saved=json.loads(path.read_text(encoding='utf-8'))
-                checked=validate_response(saved['raw'],payload['immutable_calculation'],sent_retrieval)
+                checked=validate(saved['raw'])
                 return {**checked,'cache_hit':True,'cloud_request_attempted':False,
-                        'usage_this_request':{'total_tokens':0},'sent_evidence_ids':sorted(sent_ids)}
+                        'usage_this_request':{'total_tokens':0}}
             except (OSError,ValueError,KeyError):pass
-        input_chars=len(SYSTEM_PROMPT)+len(json.dumps(payload,ensure_ascii=False,separators=(',',':')))
+        input_chars=len(system_prompt)+len(json.dumps(payload,ensure_ascii=False,separators=(',',':')))
         if input_chars>INPUT_CHAR_LIMIT:
             raise BudgetError('问题或上下文过长，已保留本地摘要；请缩短问题后再使用云端说明。')
         try:ledger=read_ledger()
@@ -82,15 +91,15 @@ def answer_with_budget(question,context,retrieved,config):
                 'cache_key':cache_key,'usage':None,'state':'ATTEMPTED'}
         ledger['requests'].append(record);save_ledger(ledger)
         try:
-            response=call_deepseek(payload,config)
+            response=call_deepseek(payload,config,system_prompt)
             record['usage']=response.get('usage');record['state']='RECEIVED';save_ledger(ledger)
-            checked=validate_response(response['content'],payload['immutable_calculation'],sent_retrieval)
+            checked=validate(response['content'])
             CACHE.mkdir(parents=True,exist_ok=True)
             path.write_text(json.dumps({'raw':response['content'],'model':config['model'],
                 'created_at':record['created_at'],'usage':record['usage']},ensure_ascii=False,indent=2),encoding='utf-8')
             record['state']='VALIDATED';save_ledger(ledger)
             return {**checked,'cache_hit':False,'cloud_request_attempted':True,
-                    'usage_this_request':record['usage'],'sent_evidence_ids':sorted(sent_ids)}
+                    'usage_this_request':record['usage']}
         except (ExplanationError,OSError,ValueError,KeyError) as error:
             record['state']='FAILED_OR_REJECTED';save_ledger(ledger)
-            raise BudgetError(str(error) if isinstance(error,ExplanationError) else '云端说明未完成，保留本地摘要；不会自动重试。',True) from None
+            raise BudgetError(str(error) if isinstance(error,ExplanationError) else '云端说明未完成，保留本地摘要；不会自动重试。',True,record['usage']) from None

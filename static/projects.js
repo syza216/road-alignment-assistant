@@ -66,6 +66,7 @@
     return result.projects;
   }
   function renderProject(p){
+    window.ProjectAI?.setReport(null);
     project=p;dirty=false;lastResult=null;demoDraft=false;
     $('import-panel').open=!p.current;
     $('project-reports').href='/reports?project='+encodeURIComponent(p.id);
@@ -164,7 +165,7 @@
       if(a.status==='MEETS_REQUIREMENT')explanation='<details><summary>查看比较过程</summary>'+explanation+'</details>';
       return [esc(row.title)+'<small>'+esc(row.id)+'</small><details class="row-trace"><summary>定位与原始标注</summary><p>'+esc(a.location)+'</p><p>'+esc(a.annotation)+'</p><p>'+a.assumptions.map(esc).join('；')+'</p></details>',
       esc(format(row.input_value)+' '+row.input_unit),esc(a.threshold_text).replaceAll('；','<br>'),
-      '<span data-result-status="'+esc(a.status)+'" class="result-badge '+esc(a.tone)+'">'+esc(a.label)+'</span>'+explanation,
+      '<span data-result-status="'+esc(a.status)+'" class="result-badge '+esc(a.tone)+'">'+esc(a.label)+'</span>'+explanation+'<button type="button" class="ai-row-question" data-ai-item="'+esc(row.id)+'">问 AI 这一项</button>',
       (row.source?`<a href="/documents?document=${esc(row.source.document_id)}&page=${Number(row.source.pdf_page)}" target="_blank" rel="noopener">${esc(a.basis_text)}</a>`:esc(a.basis_text))+(a.source_note&&a.status!=='MEETS_REQUIREMENT'?'<p class="source-note">'+esc(a.source_note)+'</p>':'')];
     }));
     $('check-table').querySelector('table')?.classList.add('assessment-table');
@@ -174,7 +175,9 @@
     $('check-links').innerHTML=`<a href="${root}" target="_blank" rel="noopener">查看报告 / 打印PDF ↗</a><a href="${root}?download=true">导出HTML</a><a href="${root}/view?download=true">导出完整结果JSON</a>`;
     $('check-state').textContent='数据 v'+r.data_revision+' · 本次检查已完成';$('check-state').classList.remove('stale');
     lastResult={summary,summaryText:assessment.summary_text,url:root};guidance();
+    window.ProjectAI?.setReport(r.id);
   }
+  $('check-table').addEventListener('click',e=>{const b=e.target.closest('[data-ai-item]');if(b)window.ProjectAI?.focusItem(b.dataset.aiItem);});
   async function checkCurrent(){
     const id=project.id;notify('正在计算规则值并生成报告…');
     const r=await api('/api/projects/'+id+'/check',{expected_revision:project.head_revision});
@@ -230,7 +233,7 @@
     const p=await api('/api/projects/'+project.id+'/import',{...chosen,expected_revision:project.head_revision,mapping,csv_mode:$('csv-mode').value});
     clearFile();renderProject(p);await reloadList(p.id);notify(p.save.changed?'已保存数据 v'+p.head_revision+'。旧检查保留在历史中。':'数据内容未变化，保持当前版本。');
   }));
-  function conditionsChanged(){flowStep(3);dirty=true;lastResult=null;$('mode-label').textContent=$('condition-mode').value==='SIMULATION'?'条件演示 · 尚未保存':'实际资料 · 尚未保存';$('conditions-state').textContent='条件尚未保存';$('check-result').hidden=true;$('check-state').textContent='条件正在编辑。保存后再按新版本检查。';controls();}
+  function conditionsChanged(){window.ProjectAI?.setReport(null);flowStep(3);dirty=true;lastResult=null;$('mode-label').textContent=$('condition-mode').value==='SIMULATION'?'条件演示 · 尚未保存':'实际资料 · 尚未保存';$('conditions-state').textContent='条件尚未保存';$('check-result').hidden=true;$('check-state').textContent='条件正在编辑。保存后再按新版本检查。';controls();}
   $('conditions-form').addEventListener('input',conditionsChanged);
   $('use-demo-conditions').addEventListener('click',()=>{
     if(busy||!project?.current)return;

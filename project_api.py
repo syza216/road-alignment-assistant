@@ -25,6 +25,7 @@ from rule_store import STORE as RULES
 from rule_check import check_design
 from audit_service import audit, seal
 from course_assessment import assess
+from project_assistant import ANSWERS, answer_report, provider as ai_provider, panel_html
 
 STORE = ProjectStore(RUNTIME / 'projects')
 MAX_FILE = 256 * 1024
@@ -68,6 +69,13 @@ class ConditionsUpdate(ExpectedRevision):
     mode: Literal['SIMULATION', 'ACTUAL']
     conditions: DesignConditions
     evidence_note: str = Field(default='', max_length=1200)
+
+
+class ProjectQuestion(StrictModel):
+    kind: Literal['OVERVIEW', 'QUESTION'] = 'QUESTION'
+    question: str = Field(default='', max_length=300)
+    item_id: str | None = Field(default=None, max_length=160)
+    expected_report_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
 def clean_error(error):
@@ -137,7 +145,7 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
     return seal(report)
 
 
-def render_project_report(report, state):
+def render_project_report(report, state, interactive=True):
     html = render_lab_report(report)
     course = assess(report)
     headline = '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
@@ -197,15 +205,38 @@ def render_project_report(report, state):
                 continue
             locations=' / '.join('PDF '+str(l['pdf_page'])+'，印刷页 '+str(l['printed_page']) for l in parent['source_locations'])
             extra+='<details><summary>'+escape(parent['title']+' · '+locations)+'</summary><pre>'+escape(parent.get('curated_text',''))+'</pre></details>'
-    return html.replace('</main>', extra + '</details></main>')
+    html = html.replace('</style>', (SOURCE / 'static/project-ai.css').read_text(encoding='utf-8') + '</style>', 1)
+    return html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
 
 
 def install_project_routes(app, load_case, store=STORE):
+    @app.get('/api/projects/reports/{report_id}/assistant')
+    def assistant_state(report_id: str):
+        def read():
+            report=store.report(report_id)
+            p=project_status(store.get(report['project_id'],all_checks=True),store)
+            current=any(c['id']==report_id and c['current'] for c in p['checks'])
+            return {'report_id':report_id,'report_sha256':report['report_sha256'],
+                    'data_revision':report['data_revision'],'current':current,
+                    'items':[{'id':r['id'],'title':r['title']} for r in report['results']],
+                    'provider':ai_provider(),'answers':ANSWERS.history(report_id)}
+        return safe_action(read)
+
+    @app.post('/api/projects/reports/{report_id}/assistant')
+    async def ask_report(report_id: str, request: Request):
+        data=await payload(request,ProjectQuestion)
+        def action():
+            report=store.report(report_id)
+            if report['report_sha256']!=data.expected_report_sha256:
+                raise ProjectConflict('报告版本已变化，请刷新后提问。')
+            return answer_report(report,data.question,data.kind,data.item_id)
+        return await run_in_threadpool(lambda:safe_action(action))
+
     @app.get('/api/projects/reports/{report_id}/view')
     def report_view(report_id: str, download: bool = False):
         def read():
             report = store.report(report_id)
-            return {'report': report, 'assessment': assess(report)}
+            return {'report': report, 'assessment': assess(report), 'assistant_answers': ANSWERS.history(report_id)}
         data = safe_action(read)
         return JSONResponse(data, headers={'Content-Disposition': 'attachment; filename="course-check-result.json"'}) if download else data
 
@@ -351,7 +382,7 @@ def install_project_routes(app, load_case, store=STORE):
             p = project_status(store.get(report['project_id'], all_checks=True), store)
             valid = next(c['current'] for c in p['checks'] if c['id'] == report_id)
             headers = {'Content-Disposition': 'attachment; filename="project-check.html"'} if download else {}
-            return HTMLResponse(render_project_report(report, valid), headers=headers)
+            return HTMLResponse(render_project_report(report, valid, interactive=not download), headers=headers)
         return safe_action(action)
 
     @app.get('/api/projects/reports/{report_id}/data')
