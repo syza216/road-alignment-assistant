@@ -9,9 +9,9 @@ from pydantic import BaseModel,ConfigDict,Field,ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from runtime_paths import SOURCE,RUNTIME
-from review_api import same_origin
+from http_local import same_origin
 from cad_store import STORE,valid_id
-from cad_convert import converter_info,KNOWN_DWG
+from cad_convert import converter_info
 from cad_worker import recover
 from cad_import import design_from_analysis
 from project_store import ProjectStore,ProjectConflict
@@ -93,17 +93,6 @@ def install_cad_routes(app,store=STORE,project_store=None):
         content=await raw_body(request,32*1024*1024)
         def action():
             job=store.create(content,filename);launch(store,job['id'],'prepare');return store.get(job['id'])
-        return await run_in_threadpool(lambda:act(action))
-    @app.post('/api/cad/main-example')
-    async def example(request:Request):
-        await payload(request,Empty)
-        def action():
-            # Only the specifically supplied local course case; arbitrary paths are not an API input.
-            config=json.loads((RUNTIME/'case-config.json').read_text(encoding='utf-8'))
-            from hashlib import sha256
-            content=KNOWN_DWG.read_bytes()
-            if sha256(content).hexdigest()!=config['original_dwg']['sha256']:raise ValueError('已登记主案例DWG原件摘要变化。')
-            job=store.create(content,KNOWN_DWG.name);launch(store,job['id'],'prepare');return store.get(job['id'])
         return await run_in_threadpool(lambda:act(action))
     @app.get('/api/cad/drawings/{drawing_id}')
     def drawing(drawing_id:str):recover(store);return act(lambda:store.get(drawing_id))

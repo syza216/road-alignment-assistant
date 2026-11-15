@@ -14,9 +14,16 @@ def main():
     p.add_argument('--autocad', type=Path, help='本机 accoreconsole.exe 的完整路径')
     p.add_argument('--embedding-url', help='本机 Ollama 地址，例如 http://127.0.0.1:11434')
     p.add_argument('--lightrag-python', type=Path, help='已安装 LightRAG 的独立环境 Python')
+    p.add_argument('--embedding-launcher-python', type=Path, help='可选：本机向量启动脚本使用的 Python')
+    p.add_argument('--embedding-launcher-script', type=Path, help='可选：接受 start 参数的本机向量启动脚本')
     p.add_argument('--rule-document', help='已完成整理和切片的规范编号 doc-...')
     p.add_argument('--deepseek', action='store_true', help='在本机输入 DeepSeek 密钥，启用 Flash 总评与提问')
     args = p.parse_args(); value = settings()
+    if args.embedding_launcher_python or args.embedding_launcher_script:
+        if not (args.embedding_launcher_python and args.embedding_launcher_script):p.error('向量自动启动需同时指定 Python 和启动脚本。')
+        python=args.embedding_launcher_python.resolve();script=args.embedding_launcher_script.resolve()
+        if not python.is_file() or not script.is_file():p.error('向量启动器路径不存在。')
+        value['embedding_launcher']={'python':str(python),'script':str(script)}
     for name, path in [('converter_executable', args.autocad), ('lightrag_python', args.lightrag_python)]:
         if path is not None:
             path = path.resolve()

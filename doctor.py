@@ -28,10 +28,16 @@ def inspect():
         from policy_lab import load_dataset
         d,h=load_dataset();result['acceptance_dataset']={'sha256':h,'questions':len(d['questions']),'numeric_cases':len(d['numeric_cases'])};checks['dataset_intact']=True
     except Exception as e:checks['dataset_intact']=False;result['dataset_error']=str(e)[:500]
+    try:
+        from project_assistant import provider
+        result['report_ai']=provider()
+        checks['report_ai_configured']=result['report_ai']['configured'] and result['report_ai']['key_available']
+    except Exception as e:checks['report_ai_configured']=False;result['report_ai_error']=str(e)[:500]
     result['ready_for_core_tool']=all(packages.values()) and checks['source_runtime_separated']
     result['ready_for_rule_checks']=result['ready_for_core_tool'] and checks.get('rule_sources_current',False)
     result['optional_features']={'dwg':result.get('cad_converter',{}).get('available',False),
-        'vector_search':checks.get('local_embedding_available',False),'strategy_evaluation':checks.get('dataset_intact',False)}
+        'vector_search':checks.get('local_embedding_available',False),'strategy_evaluation':checks.get('dataset_intact',False),
+        'report_ai':checks.get('report_ai_configured',False)}
     result['notice']='核心检查与可选服务分别列出；本次诊断未调用对话模型。'
     return result
 

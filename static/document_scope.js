@@ -63,6 +63,7 @@ window.DocumentScope = (() => {
     }
   }
   return {load,renderPage,renderTable:table,
+    pages:()=>corpus?.summary.pages||[],
     hasPage:n=>Boolean(corpus?.summary.pages.includes(n)),
     preferredRun:n=>corpus?.entries.flatMap(e=>e.sources).find(s=>s.pdf_page===n)?.parse_run_id,
     focus:id=>{for(const e of document.querySelectorAll('.curated-entry'))e.classList.toggle('selected',e.dataset.entry===id);document.querySelector('.curated-entry.selected')?.scrollIntoView({block:'nearest'});}

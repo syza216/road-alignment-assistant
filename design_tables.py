@@ -10,7 +10,6 @@ import json
 from pathlib import Path
 import re
 import sys
-import urllib.request
 
 from design_import import basis, export_csv
 from design_schema import normalize_design
@@ -190,14 +189,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-root', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
+    parser.add_argument('--cad-snapshot', type=Path, required=True, help='该固定模板对应的早期 CAD JSON 快照')
+    parser.add_argument('--cad-file', type=Path, required=True, help='快照所记录的原 DXF 文件')
     parser.add_argument('--reader-packages', type=Path)
     args = parser.parse_args()
     if args.reader_packages:
         sys.path.insert(0, str(args.reader_packages.resolve()))
-    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-    with direct.open('http://127.0.0.1:9630/api/main-case', timeout=20) as response:
-        cad = json.load(response)['case']
+    raw = json.loads(args.cad_snapshot.read_text(encoding='utf-8'))
+    cad = raw.get('case', raw)
+    if sha256(args.cad_file.read_bytes()).hexdigest() != cad['source']['sha256']:
+        raise ValueError('所选 DXF 与 CAD 快照的文件摘要不一致。')
     normalized, audit = convert(args.source_root, cad)
+    audit['cad_file'] = str(args.cad_file.resolve())
     args.output.mkdir(parents=True, exist_ok=True)
     for name, data in (('真实设计参数-v2.json', normalized['design']), ('资料一致性核对.json', audit)):
         (args.output/name).write_text(json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False), encoding='utf-8')

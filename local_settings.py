@@ -1,6 +1,8 @@
 """Portable local configuration; no credentials are stored in source files."""
 import json
 import os
+import re
+import sqlite3
 from urllib.parse import urlparse
 from runtime_paths import RUNTIME
 
@@ -23,5 +25,20 @@ def embedding_url():
     return url
 
 
-def rule_document():
-    return settings().get('rule_document_id', 'doc-51eda3788aa1939df57196a1')
+def rule_document(rule_database=None):
+    selected=settings().get('rule_document_id')
+    if selected:
+        if not re.fullmatch(r'doc-[0-9a-f]{24}',selected):raise ValueError('规则规范编号格式无效。')
+        return selected
+    # Existing rules already identify their PDF. Do not guess a sample document.
+    database=rule_database or RUNTIME/'rule-library/rules.sqlite3'
+    if database.is_file():
+        db=sqlite3.connect(database)
+        try:
+            rows=db.execute('SELECT body_json FROM rule_versions r WHERE version=(SELECT MAX(version) FROM rule_versions WHERE rule_id=r.rule_id)').fetchall()
+            ids={json.loads(row[0])['document_id'] for row in rows}
+        except sqlite3.OperationalError:ids=set()
+        finally:db.close()
+        if len(ids)==1:return ids.pop()
+        if len(ids)>1:raise ValueError('规则库含多个规范，请通过 configure.py --rule-document 指定当前规范。')
+    return None

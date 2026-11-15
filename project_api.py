@@ -15,11 +15,11 @@ from starlette.concurrency import run_in_threadpool
 from runtime_paths import RUNTIME, SOURCE, REPORTS
 from design_schema import StrictModel, DesignData, DesignConditions, METRICS
 from design_import import (import_json, import_csv, preview_csv, csv_template, CSV_FIELDS,
-                           adapt_main_case, adapt_drawing, change_conditions, filename, export_csv)
+                           adapt_drawing, change_conditions, filename, export_csv)
 from project_store import ProjectStore, ProjectConflict, now
 from record_lists import ListConflict
-from course_api import render_lab_report
-from review_api import same_origin
+from report_layout import document as report_document
+from http_local import same_origin
 from source_audit import load_source_audit
 from rule_store import STORE as RULES
 from rule_check import check_design
@@ -61,7 +61,7 @@ class ImportFile(ExpectedRevision):
 
 
 class ImportCad(ExpectedRevision):
-    drawing_id: str | None = Field(default=None, pattern=r'^[0-9a-f]{32}$')
+    drawing_id: str = Field(pattern=r'^[0-9a-f]{32}$')
     selected_handles: list[str] = Field(default_factory=list, max_length=200)
 
 
@@ -146,7 +146,6 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
 
 
 def render_project_report(report, state, interactive=True):
-    html = render_lab_report(report)
     course = assess(report)
     headline = '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
         '<span class="result-badge ' + x['tone'] + '">' + escape(x['label']) + ' ' + str(x['count']) + ' 项</span>'
@@ -171,11 +170,10 @@ def render_project_report(report, state, interactive=True):
     headline += '</tbody></table></div>'
     # Keep the report frame, and present one result table. Full audit facts remain
     # in the immutable JSON export rather than duplicated legacy workflow prose.
-    html = html.split('<h2>设计条件</h2>', 1)[0] + headline + '</main></body></html>'
-    html = html.replace('</style>', (SOURCE / 'static/assessment.css').read_text(encoding='utf-8') + '</style>', 1)
     mode = '模拟条件' if report['mode'] == 'SIMULATION' else '实际数据 · 条件来源见记录'
-    html = html.replace('模拟条件核对 · 规则待复核 · 单项结果', mode + ' · 参数检查')
-    html = html.replace('href="/course"', 'href="/projects?project=' + report['project_id'] + '"')
+    html = report_document('参数检查报告',headline,back='/projects?project='+report['project_id'],
+        notice=mode+' · 参数检查',identity=report['id'][:12],created=report.get('created_at',''))
+    html = html.replace('</style>', (SOURCE / 'static/assessment.css').read_text(encoding='utf-8') + '</style>', 1)
     text = '数据版本 v' + str(report['data_revision']) + ' · ' + ('与当前项目一致' if state else '历史快照：当前数据或规则已变化，需重新检查')
     extra = '<details><summary>版本与来源追踪</summary><p class="notice">' + escape(text) + '</p>'
     if report.get('engine_version'):
@@ -209,7 +207,7 @@ def render_project_report(report, state, interactive=True):
     return html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
 
 
-def install_project_routes(app, load_case, store=STORE):
+def install_project_routes(app, store=STORE):
     @app.get('/api/projects/reports/{report_id}/assistant')
     def assistant_state(report_id: str):
         def read():
@@ -302,8 +300,7 @@ def install_project_routes(app, load_case, store=STORE):
             revision, current = store.revision(project_id)
             if not (RUNTIME / 'source-audits' / (current['content_sha256'] + '.json')).is_file():
                 return {'revision': revision, 'audit': None, 'cloud_calls': 0}
-            case, _ = load_case()
-            return {'revision': revision, 'audit': load_source_audit(current, case['source']), 'cloud_calls': 0}
+            return {'revision': revision, 'audit': load_source_audit(current), 'cloud_calls': 0}
         return safe_action(action)
 
     @app.post('/api/projects/{project_id}/import')
@@ -327,15 +324,11 @@ def install_project_routes(app, load_case, store=STORE):
     async def import_cad(project_id: str, request: Request):
         data = await payload(request, ImportCad)
         def action():
-            if data.drawing_id:
-                path = REPORTS / (data.drawing_id + '.json')
-                if not path.is_file():
-                    raise KeyError()
-                drawing = json.loads(path.read_text(encoding='utf-8'))
-                normalized = adapt_drawing(drawing, data.selected_handles)
-            else:
-                case, _ = load_case()
-                normalized = adapt_main_case(case)
+            path = REPORTS / (data.drawing_id + '.json')
+            if not path.is_file():
+                raise KeyError()
+            drawing = json.loads(path.read_text(encoding='utf-8'))
+            normalized = adapt_drawing(drawing, data.selected_handles)
             saved = store.save_revision(project_id, data.expected_revision, normalized,
                 {'format': 'CAD', 'drawing_id': data.drawing_id, 'selected_handles': data.selected_handles}, 'IMPORT_CAD')
             return project_status(store.get(project_id), store) | {'save': saved}

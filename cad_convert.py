@@ -10,7 +10,6 @@ from cad_geometry import CadError
 
 from local_settings import settings as local_settings
 DEFAULT_EXE=Path(os.environ.get('PROGRAMFILES','C:/Program Files'))/'Autodesk/AutoCAD 2021/accoreconsole.exe'
-KNOWN_DWG=RUNTIME/'examples/example.dwg'
 
 def binary_version(path):
     if os.name!='nt':return None

@@ -17,7 +17,7 @@ from document_store import DocumentStore, DocumentConflict
 from document_corpus import CorpusStore
 from knowledge_store import ChunkStore
 from document_worker import recover_stopped_jobs
-from review_api import same_origin
+from http_local import same_origin
 
 STORE = DocumentStore(RUNTIME / 'documents')
 
@@ -55,7 +55,7 @@ def page_selection(value, count):
     for part in value.replace('，', ',').split(','):
         part = part.strip()
         if not re.fullmatch(r'\d+(?:-\d+)?', part):
-            raise ValueError('页序可填 all、42 或 41-43,46,51-54。')
+            raise ValueError('页序可填 all、1 或 1-3,5。')
         limits = [int(x) for x in part.split('-')]
         start, end = limits[0], limits[-1]
         if not 1 <= start <= end <= count:
@@ -145,18 +145,6 @@ def install_document_routes(app, store=STORE):
         document, reused = await run_in_threadpool(lambda: act(lambda: store.register(content, filename,
                    title=title, standard_code=standard_code, edition=edition, source_description=source_description)))
         return {'document': document, 'reused': reused}
-
-    @app.post('/api/documents/register-known')
-    async def register_known(request: Request):
-        await body(request)
-        def load():
-            record = json.loads((RUNTIME / 'review-source.json').read_text(encoding='utf-8'))
-            path = Path(record['standard_source_file'])
-            document, reused = store.register(path.read_bytes(), path.name,
-                         title='公路路线设计规范', standard_code='JTG D20—2017', edition='2017',
-                         source_description='用户提供的课程规范文件；文件来源、勘误与适用性单独保留待核状态。')
-            return {'document': document, 'reused': reused}
-        return await run_in_threadpool(lambda: act(load))
 
     @app.get('/api/documents/jobs/{run_id}')
     def job(run_id: str):

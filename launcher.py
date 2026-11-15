@@ -42,11 +42,13 @@ def healthy():
 
 def start(open_browser=True):
     prepare_runtime()
-    if (RUNTIME/'knowledge/semantic').is_dir():
-        embedding_root=SOURCE.parent/'LightRAG本地运行'
+    from local_settings import settings
+    embedding=settings().get('embedding_launcher')
+    if embedding and (RUNTIME/'knowledge/semantic').is_dir():
+        executable=Path(embedding['python']);script=Path(embedding['script'])
         try:
-            subprocess.run([str(embedding_root/'.venv/Scripts/python.exe'),'-B',str(embedding_root/'embedding_launcher.py'),'start'],
-                cwd=embedding_root,check=True,timeout=45,stdin=subprocess.DEVNULL,
+            subprocess.run([str(executable),'-B',str(script),'start'],
+                cwd=script.parent,check=True,timeout=45,stdin=subprocess.DEVNULL,
                 creationflags=subprocess.CREATE_NO_WINDOW if os.name=='nt' else 0)
         except (OSError,subprocess.SubprocessError):
             print('本地向量服务未启动；规范检索仍可明确选用“只用词项”。')

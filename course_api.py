@@ -16,7 +16,7 @@ from course_evaluation import datasets
 from course_retrieval import retrieve
 from course_evolution import STORE, BASE, run_experiment, atomic_json
 from evidence_search import fingerprint
-from review_api import same_origin
+from http_local import same_origin
 
 
 class Empty(BaseModel):

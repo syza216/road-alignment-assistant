@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import time
 from uuid import uuid4
 
@@ -14,7 +15,8 @@ from rag_terms import METRICS,tokens
 from local_settings import settings
 SDK_VERSION='1.5.8'
 ADAPTER_VERSION='m3-custom-kg-v1'
-PYTHON=Path(os.environ.get('CAD_ASSISTANT_LIGHTRAG_PYTHON',settings().get('lightrag_python',str(SOURCE.parent/'LightRAG本地运行/.venv/Scripts/python.exe'))))
+def worker_python():
+    return Path(os.environ.get('CAD_ASSISTANT_LIGHTRAG_PYTHON') or settings().get('lightrag_python') or sys.executable)
 
 
 def custom_graph(snapshot):
@@ -50,7 +52,7 @@ def custom_graph(snapshot):
 
 class LightRAGAdapter:
     def __init__(self,root=None,python=None):
-        self.root=Path(root or RUNTIME/'knowledge/lightrag');self.python=Path(python or PYTHON)
+        self.root=Path(root or RUNTIME/'knowledge/lightrag');self.python=Path(python) if python else worker_python()
 
     def worker(self,request):
         try:

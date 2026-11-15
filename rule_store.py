@@ -14,7 +14,6 @@ from rule_builder import build_rules,validate_binding
 from runtime_paths import RUNTIME
 
 from local_settings import rule_document
-DOCUMENT=rule_document()
 def stamp():return datetime.now(timezone(timedelta(hours=8))).isoformat(timespec='seconds')
 def encoded(value):return json.dumps(value,ensure_ascii=False,allow_nan=False,separators=(',',':'))
 def cell_key(t):return str(t['speed_kmh'])+':'+t['value_cell']['entry_id']+':'+str(t['value_cell']['row'])+':'+str(t['value_cell']['col'])
@@ -43,7 +42,9 @@ class RuleStore:
         finally:db.close()
 
     def snapshot(self):
-        value=self.chunks.load(DOCUMENT)
+        document=rule_document(self.root/'rules.sqlite3')
+        if document is None:raise ValueError('尚未选择规则规范。请先导入资料，再用 configure.py --rule-document 指定规范编号。')
+        value=self.chunks.load(document)
         if value is None:raise ValueError('尚无可用规则资料。请导入规范并完成条款整理。')
         return value
 
@@ -178,7 +179,7 @@ class RuleStore:
         compact=[{k:r[k] for k in ('rule_id','version','content_sha256','review_state','effective_state','source_current','active')}|
                  {'event_hashes':[e['event_sha256'] for e in r['review_events']]} for r in records]
         return {'schema_version':1,'library_version':'m4-v1','rules':records,'catalog_sha256':fingerprint(compact),
-                'document_id':DOCUMENT,'chunks_revision':snapshot['revision'],'cloud_calls':0,
+                'document_id':snapshot['document_id'],'chunks_revision':snapshot['revision'],'cloud_calls':0,
                 'summary':{'rules':7,'thresholds':sum(len(r['body']['thresholds']) for r in records),
                 'verified':sum(r['effective_state']=='VERIFIED' for r in records),'active':sum(r['active'] for r in records),
                 'stale':sum(not r['source_current'] for r in records)}}
