@@ -6,7 +6,7 @@
 .tool-brand strong{display:block;font-size:18px;letter-spacing:.5px}
 .tool-brand small{display:block;color:#8395a2;font:9px/1.7 Consolas,monospace;letter-spacing:1.5px}
 .tool-nav{display:flex;align-self:stretch;gap:30px;align-items:stretch}
-.tool-nav{min-width:0;overflow-x:auto}
+.tool-nav{min-width:0}
 .tool-nav a{display:flex;align-items:center;text-decoration:none;font-size:13px;color:#6a7e8d;border-bottom:2px solid transparent;padding:2px 0 0;white-space:nowrap}
 .tool-nav a[aria-current]{color:#087eab;border-color:#087eab;font-weight:600}
 .tool-nav a:hover{color:#087eab}

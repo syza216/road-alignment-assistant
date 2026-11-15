@@ -1,12 +1,13 @@
 /* Shared tool navigation and readable progressive disclosure. */
 .tool-header{gap:24px;overflow:visible;position:relative;z-index:10}
-.tool-nav{overflow:visible;flex-wrap:wrap;gap:5px;align-items:center}
+/* Dropdowns extend below the header; this navigation must not be a scroll container. */
+.tool-header .tool-nav{min-width:0;overflow:visible;flex-wrap:wrap;gap:5px;align-items:center}
 .tool-nav>a,.nav-more>summary{padding:9px 12px;border-radius:6px;font-size:13px;white-space:nowrap}
 .nav-more{position:relative;margin:0!important;border:0!important;padding:0!important}
 .nav-more>summary{cursor:pointer;list-style:none;color:#526174}
 .nav-more>summary::after{content:' ▾'}
 .nav-more>summary.selected,.nav-more[open]>summary{background:#e8eeed;color:#143d37}
-.nav-more>div{position:absolute;right:0;top:43px;min-width:175px;padding:8px;background:#fff;border:1px solid #d5deda;box-shadow:0 12px 30px #173c3020;border-radius:8px;z-index:50;display:grid}
+.nav-more>div{position:absolute;right:0;top:calc(100% + 6px);min-width:175px;padding:8px;background:#fff;border:1px solid #d5deda;box-shadow:0 12px 30px #173c3020;border-radius:8px;z-index:50;display:grid}
 .nav-more a{display:block;padding:10px 12px;border-radius:4px}
 button:focus-visible,a:focus-visible,summary:focus-visible{outline:3px solid #227668;outline-offset:3px}
 .workflow-strip{display:flex;gap:8px;flex-wrap:wrap;padding:0;margin:0 0 22px;list-style:none;color:#5a6970;font-size:13px}

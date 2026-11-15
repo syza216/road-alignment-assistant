@@ -5,5 +5,6 @@
 - Never commit runtime databases, uploaded drawings, normative PDF originals, local configuration, credentials or model weights.
 - Preserve existing project versions, reports, evidence and rule-review events. UI simplification must not falsify source or approval records.
 - Reuse the plain HTML/CSS/JavaScript frontend and FastAPI backend. Keep normal product screens free of development milestones, task plans and assistant narration.
-- Verify the upload-to-report path and responsive layouts after changing navigation or controls. Use an isolated external runtime for acceptance.
+- The presentation target is desktop browsers. Prioritize desktop navigation and usability; do not add phone or tablet adaptation unless requested.
+- Verify the affected desktop navigation and controls after changes. For changes to the import or checking flow, verify the upload-to-report path in an isolated external runtime.
 - The supported deployment target is a local Python 3.12 application. Bind to loopback; optional services must stay explicitly configurable.
