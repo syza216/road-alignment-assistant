@@ -1,8 +1,8 @@
 """Readable diagnoses from frozen reports; original calculations remain unchanged."""
 from decimal import Decimal, InvalidOperation
 
-VERSION = 'course-use-2'
-NOTICE = '数值比较与采用条件分别说明；低于一般值不等于低于极限值，达到极限值也不自动代表可以采用。结果仅覆盖所列单项。'
+VERSION = 'course-use-2.1'
+NOTICE = '按本次设计条件逐项检查。每项列出规范值、差值、采用条件和原文出处。'
 STATES = {
     'MEETS_REQUIREMENT': ('达到所用要求', 'good'),
     'BELOW_GENERAL': ('低于一般值', 'warning'),
@@ -14,10 +14,10 @@ STATES = {
     'DATA_INCOMPLETE': ('数据或依据不足', 'pending'),
 }
 LEGEND = [
-    '达到所用要求：本项达到所选规则值，不代表整张图纸全部合格。',
-    '低于一般值：未达到正常情况采用值；受限条件下能否采用，还需按表注核实。',
+    '达到所用要求：本项数值符合所选规则。',
+    '低于一般值：小于正常情况采用值；受限条件下的取值要求见表下注释。',
     '低于极限值 / 最小值、超过上限：越过相应界限，核对输入和适用条件后调整设计。',
-    '条件未确认：缺少采用条件、单位依据，或正在使用模拟条件；数值比较仅作条件演示。',
+    '条件未确认：请补齐采用条件和单位；使用模拟条件时，可先查看对应的数值比较。',
 ]
 
 
@@ -115,14 +115,16 @@ def numeric_diagnosis(report, row, rule):
             result_label = STATES[status][0]
             text += f'同时低于表列{limit["label"]} {fmt(limit["value"])} {unit}，相差 {fmt(number(limit["value"]) - value)} {unit}。'
         elif not meets:
-            text += f'{"等于" if value == number(limit["value"]) else "高于"}{limit["label"]} {fmt(limit["value"])} {unit}；不能仅凭这一点认定允许采用。'
+            text += f'{"等于" if value == number(limit["value"]) else "高于"}{limit["label"]} {fmt(limit["value"])} {unit}。受限条件下的采用要求见表注。'
     if general and not limits:
-        text += '本报告未提供可核对的极限值或受限最小值，未作该项判定。'
+        text += '报告中缺少极限值或受限最小值，请打开规范原表补充核对。'
     if row['metric'] == 'horizontal_radius' and not meets and limits:
-        text += '圆曲线极限值随最大超高 i_max 变化；本次未确认该条件，不能从多行中任选一个极限值。'
+        text += '圆曲线极限值按最大超高 i_max 分行。需从设计资料核对最大超高，再选取对应行。'
     advice = '保留本项输入和采用条件，其他指标仍需分别检查。'
     if status == 'BELOW_GENERAL':
-        advice = '正常条件下应按一般值调整设计；若确有受限条件，应按表注补充采用依据后另核，不能直接按通过处理。'
+        advice = '正常条件按一般值采用；受限情况按表注核对取值依据。'
+        if (row.get('source') or {}).get('table') == '8.6.1':
+            advice = '正常条件按一般值采用；受限条件下采用极限值，需有技术经济论证记录。'
     elif status in ('BELOW_LIMIT', 'BELOW_MINIMUM', 'ABOVE_MAXIMUM'):
         advice = '先核对图纸标注、单位和适用条件；若输入无误且该条款适用，应调整设计后重新检查。'
     result.update(comparison_status=status, comparison_label=result_label, explanation=text, advice=advice)
@@ -149,14 +151,14 @@ def assess(report):
                     reasons.append('设计速度未填写，无法选择规范表格列。')
                     blockers.append('CONDITIONS_UNCONFIRMED')
                 else:
-                    reasons.append(f'本规则未收录 {fmt(conditions["design_speed_kmh"])} km/h 对应的速度列，不能擅自插值。')
+                    reasons.append(f'当前表格没有 {fmt(conditions["design_speed_kmh"])} km/h 这一列，请核对设计速度及适用规范。')
                     blockers.append('OUT_OF_SCOPE')
             if hints or not speed_missing:
                 reasons.extend(hints or ['缺少可计算的设计值、单位或对应规则。'])
                 blockers.append('DATA_INCOMPLETE')
         if rule and (not rule.get('source_current') or rule.get('effective_state') == 'RETIRED'
                      or rule.get('review_events') and rule['review_events'][-1]['action'] in ('DEACTIVATE', 'REVOKE', 'RETIRE')):
-            reasons.append('规则来源不一致或规则已被停用，不能据此判断本项。')
+            reasons.append('规则来源已变化或该规则已停用，请更新规则后重算。')
             blockers.append('DATA_INCOMPLETE')
         applicability = row.get('applicability')
         if applicability and applicability['result'] != 'TRUE':
@@ -168,16 +170,16 @@ def assess(report):
             reasons.append('旧报告未记录完整采用条件，请重新检查。')
             blockers.append('CONDITIONS_UNCONFIRMED')
         if mode == 'SIMULATION':
-            reasons.append('当前为模拟条件，尚未确认与原设计一致；以下数值仅作条件比较。')
+            reasons.append('当前使用模拟条件；实际项目请按设计说明填写条件后重新检查。')
             blockers.append('CONDITIONS_UNCONFIRMED')
         if row.get('unit_basis', {}).get('kind') in ('INFERRED', 'ASSUMED', 'UNKNOWN'):
-            reasons.append('长度或坡度单位尚未明确，当前换算仅作条件比较。')
+            reasons.append('请核实长度或坡度单位后重新计算。')
             blockers.append('CONDITIONS_UNCONFIRMED')
         if rule:
             from rule_check import FACT_NAMES
             for field in rule['body'].get('required_conditions', []):
                 if field.startswith('conditions.') and provenance.get(field, {}).get('kind') not in ('FILE_DECLARED', 'USER_RECORDED'):
-                    reasons.append(FACT_NAMES.get(field, field) + '尚无文件或使用者明确记录。')
+                    reasons.append(FACT_NAMES.get(field, field) + '的来源未填写，请补充设计说明或填写依据。')
                     blockers.append('CONDITIONS_UNCONFIRMED')
         diagnosis = numeric_diagnosis(report, row, rule)
         status = next((s for s in ('DATA_INCOMPLETE', 'OUT_OF_SCOPE', 'CONDITIONS_UNCONFIRMED') if s in blockers), diagnosis['comparison_status'] or 'DATA_INCOMPLETE')
@@ -187,15 +189,15 @@ def assess(report):
         assumptions = []
         source = row.get('design_source', {})
         if source.get('kind') == 'CAD' and source.get('role_basis', {}).get('kind') not in ('FILE_DECLARED', 'USER_RECORDED'):
-            assumptions.append('对象类别由图纸标注或几何关系识别；可对照原始标注核实。')
+            assumptions.append('对象类型按图纸标注和几何关系识别，原始标注如下。')
         annotation = source.get('role_basis', {}).get('evidence_ref', '')
         location = ' / '.join(str(v) for v in [source.get('file_name'), *source.get('entity_path', [])] if v)
         if status == 'CONDITIONS_UNCONFIRMED':
-            diagnosis['advice'] = '先确认本项列出的设计条件或单位，再按实际条件重新检查；不要仅凭条件演示直接改图。'
+            diagnosis['advice'] = '补齐上面列出的设计条件或单位，再点击“按当前数据检查”。'
         elif status == 'OUT_OF_SCOPE':
-            diagnosis['advice'] = '当前规则未覆盖已填写的情况，应核对相应专门条款；这不等于已经发现图纸错误。'
+            diagnosis['advice'] = '已填写的条件超出当前规则范围，请按对应的专门条款核对。'
         elif status == 'DATA_INCOMPLETE':
-            diagnosis['advice'] = '补齐设计值、单位或有效规范依据后再检查，当前不能作数值结论。'
+            diagnosis['advice'] = '补齐设计值、单位或规范依据后重新检查。'
         legacy = 'INCOMPLETE' if status in ('CONDITIONS_UNCONFIRMED', 'OUT_OF_SCOPE', 'DATA_INCOMPLETE') else 'PASS' if status == 'MEETS_REQUIREMENT' else 'FAIL'
         results.append({'id': row['id'], 'result': legacy, 'status': status, 'label': label, 'tone': tone,
                         'reasons': list(dict.fromkeys(reasons)), 'assumptions': assumptions,
@@ -210,9 +212,9 @@ def assess(report):
     condition_notice = f'设计速度：{fmt(speed)} km/h（{basis_name}）；' if speed is not None else '设计速度未提供；'
     condition_notice += '正常条件：' + {True: '已填写为正常条件', False: '已填写为非正常条件', None: '未确认'}.get(conditions.get('normal_conditions'), '未确认') + '。'
     if mode == 'SIMULATION':
-        condition_notice += '本次为模拟演示，数值比较不作为原图结论。'
+        condition_notice += '本次为模拟演示，按以上条件计算。'
     elif speed_basis == 'USER_RECORDED':
-        condition_notice += '按填写值计算，不表示程序已从图纸独立核实设计速度。'
+        condition_notice += '设计速度取自本次填写，可对照设计说明核实。'
     return {'version': VERSION, 'scope': 'COURSE_GIVEN_CONDITIONS', 'notice': NOTICE,
             'review_gate_required': False, 'summary': counts, 'status_summary': status_counts,
             'summary_items': items, 'summary_text': ' · '.join(f'{x["label"]} {x["count"]} 项' for x in items),
