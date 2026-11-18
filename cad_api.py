@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import Literal
 import psutil
 from fastapi import HTTPException,Request
+from app_ui import render_page
 from fastapi.responses import FileResponse,JSONResponse
 from pydantic import BaseModel,ConfigDict,Field,ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -67,7 +68,8 @@ def launch(store,identity,action):
 def install_cad_routes(app,store=STORE,project_store=None):
     projects=project_store or ProjectStore(RUNTIME/'projects')
     @app.get('/cad')
-    def page():return FileResponse(SOURCE/'static/cad.html')
+    def page(mode:Literal['auto','geometry','annotations']='auto'):
+        return render_page('drawing-review.html' if mode=='annotations' else 'cad.html')
     @app.get('/api/cad/status')
     def status():
         import ezdxf
@@ -110,6 +112,9 @@ def install_cad_routes(app,store=STORE,project_store=None):
                 layer['candidate_reason']='原生ARC '+str(direct.get('ARC',0))+'个；展开后ARC '+str(layer['types'].get('ARC',0))+'个。数量仅供选择，不能确认道路用途'
                 layer['candidate_score']=10*min(50,direct.get('ARC',0))+min(50,direct.get('LWPOLYLINE',0)+direct.get('POLYLINE',0)+direct.get('LINE',0))
             data['layers'].sort(key=lambda layer:(-layer['candidate_score'],layer['name']))
+        if 'paper_only' not in data and not data['modelspace_total']:
+            from cad_geometry import load, has_paper_drawing
+            data['paper_only']=has_paper_drawing(load(store.dxf(drawing_id)))
         return {k:v for k,v in data.items() if k!='texts'}|{'text_count':len(data['texts'])}
     @app.get('/api/cad/drawings/{drawing_id}/dxf')
     def download_dxf(drawing_id:str):return FileResponse(act(lambda:store.dxf(drawing_id)),media_type='application/dxf',filename='converted-copy.dxf')

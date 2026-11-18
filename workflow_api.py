@@ -1,7 +1,8 @@
 """Local report center, policy experiments and durable task controls."""
 from typing import Literal
 from fastapi import Request,HTTPException
-from fastapi.responses import FileResponse,JSONResponse,HTMLResponse
+from app_ui import render_page,redirect_page
+from fastapi.responses import JSONResponse,HTMLResponse
 from pydantic import Field
 from html import escape
 import json
@@ -9,7 +10,6 @@ from design_schema import StrictModel
 from project_api import payload,safe_action,STORE as PROJECTS,project_status,RemoveRecord,RemoveBatch
 from rule_store import STORE as RULES
 from workflow_store import STORE
-from runtime_paths import SOURCE
 from audit_service import replay
 from course_assessment import assess
 from policy_lab import load_dataset,apply_policy,DEFAULT
@@ -55,8 +55,9 @@ def install_workflow_routes(app):
         return snapshot
     @app.get('/experiments')
     @app.get('/reports')
+    def page():return render_page('workflows.html')
     @app.get('/tasks')
-    def page():return FileResponse(SOURCE/'static/workflows.html')
+    def tasks_page(request:Request):return redirect_page(request,'/experiments')
     @app.get('/api/workflows/status')
     def status():
         def action():
@@ -100,7 +101,7 @@ def install_workflow_routes(app):
                 info=model_info();service.index.load(data['document_id'],snapshot,info)
                 if request_data.include_lightrag:service.adapter.load(snapshot)
             except (OSError,RuntimeError) as error:
-                raise HTTPException(503,'本地向量服务或所选索引未就绪，请在后台任务中建立索引后重试。') from error
+                raise HTTPException(503,'本地向量服务或所选索引未就绪。请按安装说明启动向量服务并准备索引；已有实验结果仍可查看。') from error
             return enqueue('EXPERIMENT',{'dataset_sha256':hash_,'catalog_sha256':RULES.bundle()['catalog_sha256'],
                                         'include_lightrag':request_data.include_lightrag})
         return safe_action(action)
@@ -194,4 +195,4 @@ def install_workflow_routes(app):
             complete=f"{s['complete_evidence_numerator']}/{s['complete_evidence_denominator']} ({percent(s['complete_evidence_rate'])})"
             refused=f"{s['refusal_numerator']}/{s['refusal_denominator']} ({percent(s['out_of_scope_refusal_rate'])})"
             rows+='<tr>'+''.join('<td>'+escape(str(x))+'</td>' for x in (name,s['total_questions'],percent(s['direct_recall_macro']),percent(s['evidence_recall_macro']),complete,refused))+'</tr>'
-        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>检索与策略实验报告</title><style>body{font:16px/1.65 sans-serif;max-width:1100px;margin:35px auto;padding:20px}td,th{padding:10px;border:1px solid #ccd}table{border-collapse:collapse}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none}}</style><button onclick="print()">打印 / 保存PDF</button><h1>检索与策略实验报告</h1><p>'+escape(b['notice'])+'</p><p>标签：助手整理，未独立人工复核。冻结摘要：'+escape(b['frozen_sha256'])+'</p><table><tr><th>方法</th><th>问题数</th><th>Recall@5</th><th>证据召回</th><th>范围内证据完整</th><th>范围外拒答</th></tr>'+rows+'</table><p>直接召回与证据完整率只统计范围内问题；范围外拒答单列分母。候选从开发集反馈生成，验证与最终集分别评估。</p><p>启用门槛：'+str(b['gate_passed'])+'；数值边界通过 '+str(b['numeric_regression']['passed'])+'/'+str(b['numeric_regression']['count'])+'</p><details><summary>完整结果与追踪记录</summary><pre>'+escape(json.dumps(b,ensure_ascii=False,indent=2))+'</pre></details>')
+        return HTMLResponse('<!doctype html><meta charset="utf-8"><title>检索与策略实验报告</title><style>body{font:16px/1.65 sans-serif;max-width:1100px;margin:35px auto;padding:20px}td,th{padding:10px;border:1px solid #ccd}table{border-collapse:collapse}pre{white-space:pre-wrap;overflow-wrap:anywhere}@media print{button{display:none}}</style><h1>检索与策略实验报告</h1><p>'+escape(b['notice'])+'</p><p>标签：助手整理，未独立人工复核。冻结摘要：'+escape(b['frozen_sha256'])+'</p><table><tr><th>方法</th><th>问题数</th><th>Recall@5</th><th>证据召回</th><th>范围内证据完整</th><th>范围外拒答</th></tr>'+rows+'</table><p>直接召回与证据完整率只统计范围内问题；范围外拒答单列分母。候选从开发集反馈生成，验证与最终集分别评估。</p><p>启用门槛：'+str(b['gate_passed'])+'；数值边界通过 '+str(b['numeric_regression']['passed'])+'/'+str(b['numeric_regression']['count'])+'</p><details><summary>完整结果与追踪记录</summary><pre>'+escape(json.dumps(b,ensure_ascii=False,indent=2))+'</pre></details>')

@@ -1,0 +1,349 @@
+{
+  "schema_version": 1,
+  "standard": "JTG D20—2017",
+  "modules": [
+    {
+      "id": "adjacent_straight",
+      "title": "相邻圆曲线间直线长度",
+      "handler": "adjacent_straight",
+      "metrics": [
+        "horizontal_curve_length"
+      ],
+      "scope": "同向曲线建议直线长度≥6倍设计速度，反向≥2倍；速度≤40参照执行。",
+      "not_covered": [
+        "无相邻曲线或未可靠识别直线时不计；不含S形直接相接组合"
+      ],
+      "parameters": {
+        "speeds": [
+          120,
+          100,
+          80,
+          60,
+          40,
+          30,
+          20
+        ],
+        "same_multiplier": 6,
+        "opposite_multiplier": 2
+      },
+      "location_entry": "clause-7.2.2",
+      "table": "7.2.2",
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-7.2.2": "f41ea7940254269f807f1f34f285b35105b8eaef1256f2b2429bebf93f40a5c4"
+      },
+      "location": {
+        "pdf_page": 41,
+        "printed_page": "31",
+        "page_image_sha256": "671d1e492a4aeba7796f50c32b5cdfcaa88ee456df087196479af8d12fc011f6"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "maximum_grade_length",
+      "title": "单坡段最大坡长",
+      "handler": "maximum_grade_length",
+      "metrics": [
+        "min_grade_length"
+      ],
+      "scope": "按纵坡绝对值和设计速度选表8.3.2最大坡长；非整表坡度另列偏大坡度行的预筛。",
+      "not_covered": [
+        "连续上坡的缓和坡段布置；长陡下坡组合；表间坡度的正式插值取值"
+      ],
+      "parameters": {
+        "speeds": [
+          120,
+          100,
+          80,
+          60,
+          40,
+          30,
+          20
+        ],
+        "lengths_by_grade": {
+          "3": [
+            900,
+            1000,
+            1100,
+            1200,
+            null,
+            null,
+            null
+          ],
+          "4": [
+            700,
+            800,
+            900,
+            1000,
+            1100,
+            1100,
+            1200
+          ],
+          "5": [
+            null,
+            600,
+            700,
+            800,
+            900,
+            900,
+            1000
+          ],
+          "6": [
+            null,
+            null,
+            500,
+            600,
+            700,
+            700,
+            800
+          ],
+          "7": [
+            null,
+            null,
+            null,
+            null,
+            500,
+            500,
+            600
+          ],
+          "8": [
+            null,
+            null,
+            null,
+            null,
+            300,
+            300,
+            400
+          ],
+          "9": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            200,
+            300
+          ],
+          "10": [
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            200
+          ]
+        }
+      },
+      "location_entry": "clause-8.3.3",
+      "table": "8.3.2 / 表8.3.2",
+      "transcription": "表8.3.2来自PDF52/印刷42原页中部；单元格转录保存在本模块parameters，绑定原页摘要，不冒用table-8.3.1单元格。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-8.3.1": "580dde23ddad26472f1ec02c3270dc89073e055f85431e520307279de6aeb89e",
+        "table-8.3.1": "f367f9ba5c0f5ef59a01bb79c867aeb7c9030348e247cc0a2a36d531dc328918",
+        "clause-8.3.3": "e1eb4460bbfde2cea3b338bbae0acf49cc10bae65989b5115b4e486d51f294eb"
+      },
+      "location": {
+        "pdf_page": 52,
+        "printed_page": "42",
+        "page_image_sha256": "91f205dd2a4a46a5704a9aae0191006553debd715937885d77fbc9e005f7e98d"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "highland_grade",
+      "title": "高原纵坡折减",
+      "handler": "highland_grade",
+      "metrics": [
+        "max_grade"
+      ],
+      "scope": "速度≤80、海拔≥3000m，基础最大纵坡减1/2/3个百分点，下限4%；共享海拔端点同时比较相邻两行。",
+      "not_covered": [
+        "冰雪地区专门取值、经论证放宽；与桥隧要求分别叠加"
+      ],
+      "parameters": {
+        "maximum_speed": 80,
+        "minimum_elevation_m": 3000,
+        "floor_percent": 4,
+        "bands": [
+          {
+            "lower_m": 3000,
+            "upper_m": 4000
+          },
+          {
+            "lower_m": 4000,
+            "upper_m": 5000
+          },
+          {
+            "lower_m": 5000,
+            "upper_m": null
+          }
+        ]
+      },
+      "location_entry": "clause-8.2.2",
+      "table": "8.2.2 / 表8.2.2",
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-8.2.1": "d135b6be18256271e29f3cb77c09f0444f9ddc8f0f3769b5e036c2165e6119c5",
+        "table-8.2.1": "3d94e3ee6cc325b7d703f218c293f332e07c4030944ff65f6fd905a01a901b4b",
+        "clause-8.2.2": "b7c38cba97458fa0cbb73e2afbdb439f5333c2605cf626268f32e760e69004c9",
+        "table-8.2.2": "b16f405947a5c2e46c21514db17f9bde90a7544b64cdb3d026da6427be7b1e6f"
+      },
+      "location": {
+        "pdf_page": 51,
+        "printed_page": "41",
+        "page_image_sha256": "902448c2a899899b44a6ad92208850ec7ddb05a1996ad7a0a0dfd07e5f0aac0e"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "bridge_grade",
+      "title": "桥上与桥头引道纵坡",
+      "handler": "bridge_grade",
+      "metrics": [
+        "max_grade"
+      ],
+      "scope": "保留路线及高原上限；大中桥4%、引道5%为建议，城镇混合交通繁忙处3%为硬限值。20km/h按表2.1.4对应四级公路，海拔≥2000m叠加8%上限。",
+      "not_covered": [
+        "冰雪桥梁减小量、引道线形协调、桥梁其他横纵断指标"
+      ],
+      "parameters": {
+        "main_recommended_max": 4,
+        "approach_recommended_max": 5,
+        "busy_max": 3,
+        "highland": {
+          "maximum_speed": 80,
+          "minimum_elevation_m": 3000,
+          "floor_percent": 4,
+          "bands": [
+            {
+              "lower_m": 3000,
+              "upper_m": 4000
+            },
+            {
+              "lower_m": 4000,
+              "upper_m": 5000
+            },
+            {
+              "lower_m": 5000,
+              "upper_m": null
+            }
+          ]
+        },
+        "fourth_class_speed": 20,
+        "fourth_class_altitude_m": 2000,
+        "fourth_class_max": 8
+      },
+      "location_entry": "clause-8.2.4",
+      "table": "8.2.4 / 8.2.2 / 表8.2.1",
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-8.2.1": "d135b6be18256271e29f3cb77c09f0444f9ddc8f0f3769b5e036c2165e6119c5",
+        "table-8.2.1": "3d94e3ee6cc325b7d703f218c293f332e07c4030944ff65f6fd905a01a901b4b",
+        "clause-8.2.2": "b7c38cba97458fa0cbb73e2afbdb439f5333c2605cf626268f32e760e69004c9",
+        "table-8.2.2": "b16f405947a5c2e46c21514db17f9bde90a7544b64cdb3d026da6427be7b1e6f",
+        "clause-8.2.4": "a365b6095d475f61cc558bee51d7c47b2bfc52566216d1f0902c64145534b267",
+        "table-2.1.4": "83d08d886ce272fe1388174346884aaf7a901a0748f73e371dbb4a3a986988d6",
+        "clause-2.1.4": "ffd151548e79d531ff1162a06081ba66369c7104347a7123f5fd839f4ded419c"
+      },
+      "location": {
+        "pdf_page": 51,
+        "printed_page": "41",
+        "page_image_sha256": "902448c2a899899b44a6ad92208850ec7ddb05a1996ad7a0a0dfd07e5f0aac0e"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "visual_vertical",
+      "title": "视觉竖曲线建议半径",
+      "handler": "visual_vertical",
+      "metrics": [
+        "crest_radius",
+        "sag_radius"
+      ],
+      "scope": "速度≥60，有条件时宜采用表9.3.4视觉半径；作为优化建议，不替代一般值或极限值。",
+      "not_covered": [
+        "视距实测、平纵组合、视觉模拟"
+      ],
+      "parameters": {
+        "speeds": [
+          120,
+          100,
+          80,
+          60
+        ],
+        "radii": {
+          "crest_radius": [
+            20000,
+            16000,
+            12000,
+            9000
+          ],
+          "sag_radius": [
+            12000,
+            10000,
+            8000,
+            6000
+          ]
+        }
+      },
+      "location_entry": "clause-9.3.4.1",
+      "table": "9.3.4 / 表9.3.4",
+      "transcription": "表9.3.4来自PDF58/印刷48原页下部；数值转录保存在本模块parameters，绑定整页摘要；条款父记录本身不含此表单元格。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-9.3.4.1": "ae288b8738be84bc1b1835ed4a8a482663580704490c3622b9bc5e3a533577d5"
+      },
+      "location": {
+        "pdf_page": 58,
+        "printed_page": "48",
+        "page_image_sha256": "ca9f1551037b20b819d689e6177507472f71921be7fc6db346a4c4d6aada5003"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    }
+  ]
+}

@@ -77,10 +77,10 @@ def start(open_browser=True):
             time.sleep(1)
         else:
             raise RuntimeError('启动超时，请查看独立运行目录日志。')
-    print('道路线形核对已启动：' + URL + '/start')
+    print('道路线形核对已启动：' + URL + '/guide')
     if open_browser:
         import webbrowser
-        webbrowser.open(URL + '/start')
+        webbrowser.open(URL + '/guide')
 
 
 def stop():

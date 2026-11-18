@@ -4,7 +4,7 @@
   const node=(tag,id)=>{const n=document.createElement(tag);if(id)n.id=id;return n;};
   const guide=node('section','flow-guide');guide.className='flow-guide';guide.setAttribute('aria-labelledby','flow-title');
   const step=node('p','flow-step'),title=node('h2','flow-title'),detail=node('p','flow-detail');
-  step.hidden=true;guide.append(title,detail);
+  step.className='lesson-step';guide.append(step,title,detail);
   const progress=main.querySelector('.flow-progress')||main.querySelector('.workflow-strip');
   const intro=main.querySelector('.tool-intro');if(progress)progress.after(guide);else if(intro)intro.after(guide);else main.prepend(guide);
   const dock=node('section','flow-actions');dock.className='flow-actions';dock.setAttribute('aria-label','当前操作');
@@ -18,6 +18,7 @@
     if(input)input.focus({preventScroll:true});else{target.tabIndex=-1;target.focus({preventScroll:true});}
   }
   window.CadFlow={focus,set(value){current=value;guide.hidden=dock.hidden=!!value.hidden;if(value.hidden)return;
+    step.textContent=['① 选择设计文件','② 把图纸读成参数','③ 按条件比较数值','④ 解释结果与依据'][value.step-1]||'';
     title.textContent=value.title||'';detail.textContent=value.detail||'';
     context.textContent=value.context||value.title||'';primary.textContent=value.label||'正在准备…';primary.disabled=!!value.disabled||!value.action;
     secondary.hidden=!value.secondary;secondary.textContent=value.secondary?.label||'';secondary.disabled=!!value.disabled;

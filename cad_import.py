@@ -30,6 +30,39 @@ def design_from_analysis(analysis,mode='ACTUAL',scenario_speed_kmh=None):
             'unit_basis':unit_basis,'source':{'kind':'CAD','file_name':source['filename'],'sha256':source['source_sha256'],
             'entity_path':['DXF:'+source['dxf_sha256']]+curve['source_path'],
             'role_basis':fact(role_kind,role_note+'；选择记录 '+analysis['id'])}})
+    detail_facts = {}
+    for c in analysis.get('curve_details', {}).get('curves', []):
+        identity = 'CAD.' + c['segment_id'].removeprefix('seg-') + '.length'
+        reference = '；'.join(e['text'] for e in c['evidence'])
+        detail_facts[identity] = {k:c[k] for k in ('spiral_in_m','circular_length_m','spiral_out_m','circular_radius_m')}
+        detail_facts[identity].update(basic_spiral_pair=True, evidence_note='ZH/HY/YH/HZ桩号与所选圆弧位置一致；'+reference)
+        if 'deflection_angle_deg' in c:
+            detail_facts[identity]['deflection_angle_deg'] = c['deflection_angle_deg']
+        angle_note = ('；交点转角取 ZH 前与 HZ 后两条相接直线的方向差，来源对象 '
+                      + '、'.join('/'.join(path) for path in c['deflection_evidence'])
+                      if 'deflection_evidence' in c else '')
+        if 'has_next_curve' in c:
+            detail_facts[identity]['has_next_curve']=c['has_next_curve']
+        if c.get('has_next_curve') is False:
+            lower,upper=c['adjacent_scope']['selected_station_range_m']
+            detail_facts[identity]['evidence_note'] += ('；在所选连续路线桩号'+str(round(lower,3))+'～'+str(round(upper,3))+
+                'm内，沿桩号增大方向本曲线后没有其它圆曲线；所选范围以外未检查。')
+        if 'next_straight_length_m' in c and c.get('adjacent_turn') in ('SAME','OPPOSITE'):
+            detail_facts[identity].update(next_straight_length_m=c['next_straight_length_m'],adjacent_turn=c['adjacent_turn'])
+            detail_facts[identity]['evidence_note'] += ('；相邻曲线间HZ→下一ZH为'+str(c['next_straight_length_m'])+
+                'm，与实际共线LINE段长度一致；下一曲线按所选路线桩号增大方向确定，转向按ARC的WCS扫角判定；来源选择记录 '+analysis['id'])
+        items.append({'id':identity,'metric':'horizontal_curve_length','value':c['length_m'],'unit':'m',
+            **({'deflection_angle_deg':c['deflection_angle_deg']} if 'deflection_angle_deg' in c else {}),
+            'includes_transitions':True,'unit_basis':fact('FILE_DECLARED','K千米+米桩号差：HZ−ZH'),
+            'source':{'kind':'CAD','file_name':source['filename'],'sha256':source['source_sha256'],
+                      'entity_path':c['evidence'][0]['source_path'],
+                      'role_basis':fact('INFERRED','根据四个要素桩号及所选几何关联完整平曲线；'+reference+angle_note)}})
+    extra = {}
+    if detail_facts:
+        from detail_checks import catalog
+        extra['detail_settings'] = {'enabled':[m['id'] for m in catalog()['modules']], 'facts':detail_facts}
+    if len(items) > 200:
+        raise CadError('半径与完整平曲线参数合计超过200项，请缩小路线选择范围。')
     return normalize_design({'schema_version':2,'case_id':'cad-m5-'+analysis['id'],
-        'title':('CAD · '+source['filename'])[:120],'description':'M5提取的独立圆曲线半径；原始DWG/DXF、子段及选择记录可追溯。没有把圆弧长度当作完整平曲线长度，未推断纵断面指标。',
-        'mode':mode,'conditions':conditions,'provenance':provenance,'measurements':items})
+        'title':('CAD · '+source['filename'])[:120],'description':('读取圆曲线半径，并依据ZH/HY/YH/HZ桩号和所选几何提取完整平曲线与两端回旋线长度。' if detail_facts else '读取独立圆曲线半径；单段圆弧长度不作为完整平曲线长度。'),
+        'mode':mode,'conditions':conditions,'provenance':provenance,'measurements':items,**extra})

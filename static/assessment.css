@@ -1,4 +1,9 @@
 .assessment-counts{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0}
+.check-blockers{margin:18px 0;padding:20px 22px;border:2px solid #c98d26;border-left-width:6px;border-radius:6px;background:#fff8e8;color:#573e18;font-size:15px;line-height:1.7;scroll-margin-top:90px}
+.check-blockers h3{margin:0 0 6px;font-size:19px;color:#573e18}.check-blockers>p{margin:0 0 12px}
+.check-blockers ul{list-style:none;margin:0;padding:0}.check-blockers li{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:12px 0;border-top:1px solid #ead7ad}
+.check-blockers small{display:block;margin-top:4px;color:#806738;font-size:12px}.check-blockers .button{flex:none;white-space:nowrap}
+.check-blockers[hidden]{display:none!important}
 .result-badge{display:inline-block;padding:4px 9px;border-radius:5px;font-size:12px;font-weight:600;line-height:1.6;white-space:normal}
 .result-badge.good{color:#1c6548;background:#eaf5ee}
 .result-badge.warning{color:#805000;background:#fff1cd}

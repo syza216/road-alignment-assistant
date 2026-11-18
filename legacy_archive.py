@@ -5,7 +5,8 @@ import re
 from pathlib import Path
 from fastapi import HTTPException
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
-from runtime_paths import RUNTIME, REPORTS
+from runtime_paths import RUNTIME, REPORTS, SOURCE
+from app_ui import render_html
 from report_layout import document
 
 
@@ -112,7 +113,8 @@ def install_archive_routes(app):
                 except (OSError,ValueError):continue
                 rows.append('<tr><td>'+escape(label)+'</td><td>'+escape(data.get('created_at',''))+'</td><td><a href="'+prefix+path.stem+suffix+'">查看 '+path.stem[:12]+'</a></td></tr>')
         content='<p><a href="/start">导入新图纸</a> · <a href="/reports">当前项目报告</a></p><table><tr><th>类型</th><th>记录时间</th><th>操作</th></tr>'+(''.join(rows) or '<tr><td colspan="3">本机没有早期记录。</td></tr>')+'</table>'
-        return HTMLResponse(document('历史记录',content,notice='早期案例与实验只保留阅读和下载。内容对应生成时的图纸、条件和规则。每类显示最近30条，已有链接继续有效。'))
+        template=(SOURCE/'static/archive.html').read_text(encoding='utf-8')
+        return render_html(template.replace('{{ archive_content }}',content))
 
 
 async def retired_write():return retired()

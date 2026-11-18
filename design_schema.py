@@ -7,6 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from course_rules import Conditions
+from detail_schema import DetailSettings
 
 NORMALIZER_VERSION = 'm0-1'
 METRICS = {
@@ -106,12 +107,15 @@ class DesignData(StrictModel):
     conditions: DesignConditions
     provenance: dict[str, FactBasis] = Field(default_factory=dict)
     measurements: list[DesignMeasurement] = Field(min_length=1, max_length=200)
+    detail_settings: DetailSettings | None = None
 
     @model_validator(mode='after')
     def complete_sources(self):
         ids = [m.id for m in self.measurements]
         if len(ids) != len(set(ids)):
             raise ValueError('测量项编号重复。')
+        if self.detail_settings and set(self.detail_settings.facts) - set(ids):
+            raise ValueError('细则参数引用了不存在的测量项。')
         fields = self.conditions.model_dump()
         allowed = {'conditions.' + k for k in fields}
         if set(self.provenance) - allowed:
@@ -131,6 +135,12 @@ class DesignData(StrictModel):
 def normalize_design(data):
     design = data if isinstance(data, DesignData) else DesignData.model_validate(data)
     canonical = design.model_dump()
+    if canonical['detail_settings'] is None:
+        canonical.pop('detail_settings')
+    else:
+        # New optional detail fields must not alter previously stored inputs.
+        canonical['detail_settings']['facts'] = {identity: fields.model_dump(exclude_unset=True)
+                                                for identity, fields in design.detail_settings.facts.items()}
     # Preserve exact old canonical records when the optional M4 field is absent.
     has_m4=any(m['grade_segment_kind'] is not None for m in canonical['measurements'])
     for item in canonical['measurements']:

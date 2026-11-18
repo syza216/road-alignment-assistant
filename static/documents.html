@@ -1,50 +1,131 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="/static/shell.js?v=0.17.1" defer></script>
+<head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>规范资料 · 道路线形核对</title>
-  <link rel="stylesheet" href="/static/style.css?v=0.18.0"><link rel="stylesheet" href="/static/presentation.css?v=0.17.2-nav"><link rel="stylesheet" href="/static/documents.css?v=0.17.2-nav">
-  <script src="/static/document_scope.js?v=0.17.1" defer></script>
-  <script src="/static/document_chunks.js?v=0.17.1" defer></script>
-  <script src="/static/documents.js?v=0.17.1" defer></script>
-<link rel="stylesheet" href="/static/shell.css?v=0.17.2-nav"><link rel="stylesheet" href="/static/product.css?v=0.17.1"></head>
-<body class="presentation">
-  <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects">项目数据</a><a href="/documents" aria-current="page">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/cad">CAD读取</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local">本地工作台</span></header>
+  <title>规范依据 · 道路线形核对</title>
+  <link rel="stylesheet" href="/static/style.css"><link rel="stylesheet" href="/static/presentation.css">
+  <link rel="stylesheet" href="/static/documents.css"><link rel="stylesheet" href="/static/shell.css">
+  <link rel="stylesheet" href="/static/product.css">
+  <script src="/static/shell.js" defer></script>
+  <script src="/static/document_scope.js" defer></script>
+  <script src="/static/document_chunks.js" defer></script>
+  <script src="/static/documents.js" defer></script>
+</head>
+<body class="presentation evidence-workbench">
+  <header class="tool-header">
+    <a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a>
+    <nav class="tool-nav" aria-label="功能导航"></nav><span class="tool-local">本地工作台</span>
+  </header>
   <main>
-    <section class="tool-intro"><div><p class="eyebrow">STANDARD DOCUMENTS</p><h1>规范资料</h1><p>登记规范、解析页面，对照原文检查表格与附注。</p></div><div class="tool-tags"><span>PDF / OCR</span><span>原页追溯</span><span class="tag-amber">原页对照</span></div></section>
-    <p id="message" role="status" aria-live="polite"></p>
+    <section class="tool-intro evidence-intro"><div><h1>规范依据</h1><p>按检查项查找条款，对照规范原页。</p></div><a class="evidence-rule-link" href="/rules">查看规则说明 →</a></section>
+    <p id="message" role="status" aria-live="polite">正在载入规范…</p>
+
     <div class="document-layout">
       <aside class="document-sidebar">
-        <section class="panel"><p class="eyebrow">LIBRARY</p><h2>规范文件</h2><label for="document-list">已登记资料</label><select id="document-list"><option value="">正在载入…</option></select>
-
-          <details class="upload-details" open><summary>导入规范 PDF</summary><form id="upload-form"><label for="pdf-file">本地规范 PDF</label><input id="pdf-file" type="file" accept=".pdf,application/pdf" required><label for="registration-title">资料名称</label><input id="registration-title" maxlength="160" placeholder="可留空，采用文件名"><label for="standard-code">规范编号</label><input id="standard-code" maxlength="60" placeholder="例如 JTG D20—2017"><label for="edition">版本／年份</label><input id="edition" maxlength="60" placeholder="不清楚时留空"><label for="source-description">来源说明</label><input id="source-description" maxlength="1200" placeholder="例如：老师提供的课程资料"><small>最大32MB；相同文件复用已有登记。</small><button class="button primary" id="upload-button" type="submit">登记文件</button></form></details>
+        <section class="panel evidence-index" aria-labelledby="index-heading">
+          <h2 id="index-heading">检查条款索引</h2>
+          <div id="check-index"></div>
+          <details id="page-browser">
+            <summary>按页浏览</summary>
+            <div class="page-filter"><label for="page-filter">页面范围</label><select id="page-filter">
+              <option value="SCOPE">整理过的页面</option><option value="ALL">全部页面</option>
+              <option value="NEEDS_REVIEW">解析待核</option><option value="FAILED">解析失败</option><option value="UNPARSED">未解析</option>
+            </select></div>
+            <div id="page-list" class="page-list" aria-label="选择 PDF 页面"></div>
+          </details>
         </section>
-        <details class="panel fold-panel"><summary>重新解析页面</summary><section id="parse-panel" class="panel" hidden><p class="eyebrow">PROCESSING</p><h2>页面解析</h2><label for="parse-pages">PDF 页序</label><input id="parse-pages" value="" maxlength="200" placeholder="例如 1-3,5；全书填 all"><label for="parse-engine">解析方式</label><select id="parse-engine"><option value="auto">自动：文字层检查 + 本地 OCR</option><option value="ocr">本地 OCR</option><option value="native">只提取文字层</option><option value="mineru">MinerU Basic（独立环境）</option></select><button id="start-parse" class="button primary">开始解析</button><div id="job-status" aria-live="polite"></div><progress id="job-progress" max="1" value="0" hidden></progress><button id="retry-job" class="button secondary" hidden>重试失败或中断页</button></section></details>
-        <section id="registration" class="panel" hidden><h2>文件登记</h2><dl id="metadata"></dl><details><summary>完整摘要与来源</summary><p id="source-detail"></p><code id="source-hash"></code></details><div class="document-links"><a id="original-link" target="_blank" rel="noopener">打开原 PDF</a><a id="export-link">导出解析与修订记录</a></div></section>
-      </aside>
-      <div class="document-content">
-        <section id="empty" class="panel empty-document"><span aria-hidden="true">▤</span><h2>选择或登记一份规范</h2><p>原文件、解析结果和后续修订分别保存。</p></section>
-        <div id="workspace" hidden>
-          <section class="panel document-overview"><div class="section-heading"><div><p class="eyebrow">DOCUMENT OVERVIEW</p><h2 id="document-title"></h2></div><span id="integrity" class="status-badge"></span></div><div id="coverage" class="coverage"></div><p class="state-note">“已解析”表示页面处理完成。规范来源、勘误与适用性仍需单独核查。</p><details><summary>解析任务历史</summary><div id="run-history"></div></details></section>
-          <section class="panel page-controls"><div class="page-navigation"><button id="previous-page" class="button secondary" aria-label="上一页">←</button><label for="page-number">PDF 页序</label><input id="page-number" type="number" min="1" value="1"><span id="page-total"></span><button id="go-page" class="button secondary">打开</button><button id="next-page" class="button secondary" aria-label="下一页">→</button><span id="printed-label" class="printed-label"></span></div><div class="page-filter"><label for="page-filter">页面列表</label><select id="page-filter"><option value="SCOPE">本次选定资料</option><option value="ALL">全部页面</option><option value="NEEDS_REVIEW">存在解析问题的页面</option><option value="FAILED">失败页面</option><option value="UNPARSED">未解析页面</option></select></div><div id="page-list" class="page-list" aria-label="选择 PDF 页面"></div></section>
-          <div class="evidence-layout">
-            <section class="panel source-panel"><div class="section-heading"><h2>原始页面</h2><a id="image-link" target="_blank" rel="noopener">查看大图 ↗</a></div><div id="page-image" class="page-image"><img id="original-image" alt="所选 PDF 原页"><svg id="block-overlay" aria-hidden="true"></svg></div><p class="image-caption">点击右侧内容，可定位原页位置。</p></section>
-            <section class="panel parsed-panel"><div class="section-heading"><h2>规范内容</h2><span id="page-state" class="status-badge"></span></div><div id="selected-reading"></div><p id="parser-info" class="parser-info"></p><button id="show-latest-parse" class="button secondary" hidden>对比最新自动解析</button><details id="raw-page-details"><summary>查看自动解析与旧修订</summary><div id="page-issues"></div><div id="blocks"></div></details><div class="document-links"><a id="raw-link" target="_blank" rel="noopener" hidden>查看未清洗解析记录</a></div></section>
+
+        <details class="panel document-management" id="document-management">
+          <summary>管理规范文件</summary>
+          <label for="document-list">当前规范</label><select id="document-list"><option value="">正在载入…</option></select>
+          <div id="registration" hidden>
+            <dl id="metadata"></dl><p id="integrity" class="status-badge"></p>
           </div>
-<details class="panel fold-panel"><summary>资料覆盖范围与语义切片</summary>          <section id="course-scope" class="panel scope-panel" hidden><div class="section-heading"><div><p class="eyebrow">SELECTED CORPUS</p><h2>指标资料范围</h2></div><a id="scope-export">导出范围与整理内容</a></div><p id="scope-summary"></p><p id="scope-notice" class="state-note"></p><div id="scope-metrics" class="scope-metrics"></div><div id="scope-detail" class="scope-detail" aria-live="polite"></div><details class="scope-exclusions"><summary>查看未覆盖内容</summary><div id="scope-exclusions"></div></details></section>
-          <section id="semantic-chunks" class="panel chunk-panel" hidden>
-            <div class="section-heading"><div><p class="eyebrow">SEMANTIC SLICES</p><h2>语义切片与关联证据</h2></div><a id="chunk-export">导出片段与关系</a></div>
-            <p id="chunk-summary"></p><p id="chunk-stage" class="state-note"></p>
-            <div class="chunk-filters"><div><label for="chunk-kind">内容类型</label><select id="chunk-kind"><option value="">全部</option><option value="TABLE">表格</option><option value="CLAUSE">正文</option><option value="NOTE">附注</option><option value="DEFINITION">定义</option><option value="COMMENTARY">条文说明</option></select></div><div><label for="chunk-filter">按条款号或标题筛选</label><input id="chunk-filter" placeholder="例如 7.3.2 或 回旋线"></div></div>
-            <label for="chunk-select">选择片段</label><select id="chunk-select"></select><small id="chunk-filter-count" class="parser-info"></small>
-            <div id="chunk-body"></div><button id="chunk-pack-button" class="button secondary" hidden>展开关联证据</button><div id="chunk-evidence" aria-live="polite"></div>
+          <details class="upload-details"><summary>登记新的 PDF</summary>
+            <form id="upload-form">
+              <label for="pdf-file">本地规范 PDF</label><input id="pdf-file" type="file" accept=".pdf,application/pdf" required>
+              <label for="registration-title">资料名称</label><input id="registration-title" maxlength="160" placeholder="可留空，采用文件名">
+              <label for="standard-code">规范编号</label><input id="standard-code" maxlength="60" placeholder="例如 JTG D20—2017">
+              <label for="edition">版本／年份</label><input id="edition" maxlength="60">
+              <label for="source-description">来源说明</label><input id="source-description" maxlength="1200">
+              <small>PDF 最大 32 MB。</small><button class="button primary" id="upload-button" type="submit">登记文件</button>
+            </form>
+          </details>
+          <details id="parse-panel" class="parse-tools" hidden><summary>提取文字与 OCR</summary>
+            <div id="coverage" class="coverage"></div>
+            <label for="parse-pages">PDF 页序</label><input id="parse-pages" maxlength="200" placeholder="例如 1-3,5；全书填 all">
+            <label for="parse-engine">解析方式</label><select id="parse-engine"><option value="auto">自动</option><option value="ocr">本地 OCR</option><option value="native">只读文字层</option><option value="mineru">MinerU Basic</option></select>
+            <button id="start-parse" class="button primary">开始解析</button>
+            <div id="job-status" aria-live="polite"></div><progress id="job-progress" max="1" value="0" hidden></progress>
+            <button id="retry-job" class="button secondary" hidden>重试失败或中断页</button>
+          </details>
+        </details>
+      </aside>
+
+      <div class="document-content">
+        <section id="empty" class="panel empty-document"><h2>选择或登记一份规范</h2></section>
+        <div id="workspace" hidden>
+          <div class="reference-toolbar">
+          <section class="panel document-overview">
+            <div><p class="evidence-standard-code" id="document-code"></p><h2 id="document-title"></h2></div>
+            <a id="original-link" target="_blank" rel="noopener">打开完整 PDF ↗</a>
           </section>
-</details>          <details class="panel fold-panel"><summary>维护页码与内容类型</summary><section class="panel mapping-panel"><div class="section-heading"><h2>页码与内容类型</h2><span id="mapping-state" class="parser-info"></span></div><form id="mapping-form"><div><label for="printed-page">本页印刷页码</label><input id="printed-page" maxlength="20" placeholder="未知时留空；支持罗马数字"></div><div><label for="content-kind">页面内容类型</label><select id="content-kind"><option value="UNKNOWN">尚未区分</option><option value="MAIN_TEXT">规范正文</option><option value="COMMENTARY">条文说明</option><option value="FRONT_MATTER">封面／前言／目录</option><option value="OTHER">其他</option></select></div><div class="mapping-basis"><label for="mapping-basis">登记依据</label><input id="mapping-basis" maxlength="1200" placeholder="例如：对照本页页脚及正文标题" required></div><button class="button secondary" type="submit">保存页码登记</button></form><small>每页单独记录；不会按固定偏移量推算整本规范。</small></section></details>
-          <section class="panel correction-panel"><div class="section-heading"><h2>核对与修订记录</h2><span class="parser-info">保留原始解析</span></div><details><summary>记录本页问题或修订</summary><form id="annotation-form"><label for="annotation-block">关联内容</label><select id="annotation-block"><option value="">整个页面</option></select><label for="annotation-type">记录类型</label><select id="annotation-type"><option value="ISSUE">发现问题</option><option value="CORRECTION">文字修订</option><option value="SOURCE_CHECK">对照原页核查</option></select><label for="annotation-basis">说明与原页依据</label><textarea id="annotation-basis" maxlength="1200" required rows="2"></textarea><label for="corrected-text">修订文字（可留空）</label><textarea id="corrected-text" maxlength="20000" rows="3"></textarea><button id="save-annotation" class="button secondary" type="submit">保存记录</button></form></details><details class="saved-annotations"><summary>查看已有核对记录</summary><div id="annotations"></div></details></section>
+          <section class="panel page-controls">
+            <div class="page-navigation">
+              <button id="previous-page" class="button secondary" aria-label="上一页">←</button>
+              <form id="page-form">
+                <label for="page-number">PDF 页序</label><input id="page-number" type="number" min="1" value="1">
+                <span id="page-total"></span><button id="go-page" class="button secondary" type="submit">跳转</button>
+              </form>
+              <button id="next-page" class="button secondary" aria-label="下一页">→</button>
+              <span id="printed-label" class="printed-label" aria-live="polite"></span>
+            </div>
+          </section>
+          </div>
+          <div class="evidence-layout" id="evidence-layout">
+            <section class="panel source-panel" id="source-panel">
+              <div class="section-heading"><h2>规范原页</h2><a id="image-link" target="_blank" rel="noopener">查看大图 ↗</a></div>
+              <div id="source-viewport" class="source-viewport" tabindex="0" aria-label="规范原页预览">
+                <div id="page-image" class="page-image"><img id="original-image" alt="所选 PDF 原页"><svg id="block-overlay" aria-hidden="true"></svg></div>
+              </div>
+              <div id="preview-resize-height" class="preview-resize preview-resize-height" role="separator" tabindex="0" aria-label="调整原页预览高度" aria-orientation="horizontal" aria-controls="source-viewport" title="上下拖动调整预览高度"></div>
+              <p id="image-error" role="status" hidden>本页预览加载失败，可通过上方链接打开原 PDF。</p>
+            </section>
+            <div id="preview-resize-width" class="preview-resize preview-resize-width" role="separator" tabindex="0" aria-label="调整原页和依据的宽度" aria-orientation="vertical" aria-controls="source-panel" title="左右拖动调整原页宽度"></div>
+            <section class="panel parsed-panel">
+              <div class="section-heading"><h2>本页依据</h2></div>
+              <div id="page-topics"></div>
+              <div id="selected-reading"></div>
+              <details id="raw-page-details">
+                <summary>查看自动识别文字</summary>
+                <div class="parser-status-line"><span id="page-state" class="status-badge"></span><span id="parser-info" class="parser-info"></span></div>
+                <button id="show-latest-parse" class="button secondary" hidden>查看最新解析</button>
+                <div id="page-issues"></div><div id="blocks"></div>
+              </details>
+            </section>
+          </div>
+
+          <details id="corpus-panel" class="panel fold-panel">
+            <summary>资料覆盖范围与语义切片</summary>
+            <section id="course-scope" class="panel scope-panel" hidden>
+              <div class="section-heading"><h2>资料范围</h2></div><p id="scope-summary"></p><p id="scope-notice" class="state-note"></p>
+              <div id="scope-metrics" class="scope-metrics"></div><div id="scope-detail" class="scope-detail" aria-live="polite"></div>
+              <details class="scope-exclusions"><summary>查看未覆盖内容</summary><div id="scope-exclusions"></div></details>
+            </section>
+            <section id="semantic-chunks" class="panel chunk-panel" hidden>
+              <div class="section-heading"><h2>语义切片与关联证据</h2></div><p id="chunk-summary"></p><p id="chunk-stage" class="state-note"></p>
+              <div class="chunk-filters">
+                <div><label for="chunk-kind">内容类型</label><select id="chunk-kind"><option value="">全部</option><option value="TABLE">表格</option><option value="CLAUSE">正文</option><option value="NOTE">附注</option><option value="DEFINITION">定义</option><option value="COMMENTARY">条文说明</option></select></div>
+                <div><label for="chunk-filter">按条款号或标题筛选</label><input id="chunk-filter" placeholder="例如 7.3.2 或 回旋线"></div>
+              </div>
+              <label for="chunk-select">选择片段</label><select id="chunk-select"></select><small id="chunk-filter-count" class="parser-info"></small>
+              <div id="chunk-body"></div><button id="chunk-pack-button" class="button secondary" hidden>展开关联证据</button><div id="chunk-evidence" aria-live="polite"></div>
+            </section>
+          </details>
         </div>
       </div>
     </div>
-    <footer><span>PDF 原件与解析记录保存在本机 · 本页不调用对话模型</span><span>v0.17.1</span></footer>
+    <footer><span>规范依据 · PDF 原页对照</span><span>v0.24.0</span></footer>
   </main>
 </body>
 </html>

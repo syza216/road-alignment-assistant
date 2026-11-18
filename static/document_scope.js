@@ -27,7 +27,7 @@ window.DocumentScope = (() => {
     const s=corpus.summary;
     $('scope-summary').textContent=`${s.metrics} 类指标 · ${s.primary_tables} 张主要数值表 · ${s.entries} 条整理内容 · ${s.pages.length} 个来源页`;
     $('scope-notice').textContent='按指标整理正文、数值表与采用条件，支持原页定位。';
-    $('scope-export').href='/api/documents/'+encodeURIComponent(documentId)+'/corpus/export';
+
     $('scope-metrics').replaceChildren();
     for(const metric of corpus.metrics){const b=node('button',metric.title);b.type='button';b.dataset.metric=metric.id;b.addEventListener('click',()=>metricDetail(metric));$('scope-metrics').append(b);}
     metricDetail(corpus.metrics[0]);$('scope-exclusions').replaceChildren();
@@ -46,12 +46,13 @@ window.DocumentScope = (() => {
       }body.append(tr);
     }t.append(body);wrap.append(t);return wrap;
   }
-  function renderPage(data) {
-    const entries=corpus?.entries.filter(e=>e.sources.some(s=>s.pdf_page===data.mapping.pdf_page))||[];
+  function renderPage(data,activeIds=null) {
+    const matches=corpus?.entries.filter(e=>e.sources.some(s=>s.pdf_page===data.mapping.pdf_page))||[];
+    const entries=activeIds===null?matches:matches.filter(e=>activeIds.includes(e.id));
     const box=$('selected-reading');box.replaceChildren();
-    $('raw-page-details').open=entries.length===0;
+    $('raw-page-details').open=false;
     if(!entries.length)return;
-    box.append(node('p','规范摘录 · 可定位原始页面','correction-badge'));
+    box.append(node('h3','条款摘录','reading-title'));
     for(const entry of entries){
       const item=node('article',undefined,'curated-entry');item.dataset.entry=entry.id;
       item.append(node('span',roles[entry.role],'block-label'),node('h3',entry.title),node('p',entry.text,'block-text'));
@@ -66,6 +67,7 @@ window.DocumentScope = (() => {
     pages:()=>corpus?.summary.pages||[],
     hasPage:n=>Boolean(corpus?.summary.pages.includes(n)),
     preferredRun:n=>corpus?.entries.flatMap(e=>e.sources).find(s=>s.pdf_page===n)?.parse_run_id,
-    focus:id=>{for(const e of document.querySelectorAll('.curated-entry'))e.classList.toggle('selected',e.dataset.entry===id);document.querySelector('.curated-entry.selected')?.scrollIntoView({block:'nearest'});}
+    location:(id,page)=>corpus?.entries.find(e=>e.id===id)?.sources.find(src=>src.pdf_page===page),
+    focus:(id,scroll=true)=>{for(const e of document.querySelectorAll('.curated-entry'))e.classList.toggle('selected',e.dataset.entry===id);if(scroll)document.querySelector('.curated-entry.selected')?.scrollIntoView({block:'nearest'});}
   };
 })();

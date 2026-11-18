@@ -1,80 +1,75 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><script src="/static/shell.js?v=0.17.1" defer></script>
+<head><script src="/static/shell.js?v=0.17.1" defer></script><script src="/static/drawing-locator.js" defer></script><link rel="stylesheet" href="/static/drawing-locator.css">
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>项目工作台 · 道路线形核对</title>
+  <title>设计检查 · 道路线形核对</title>
   <link rel="stylesheet" href="/static/style.css?v=0.18.0"><link rel="stylesheet" href="/static/presentation.css?v=0.17.2-nav"><link rel="stylesheet" href="/static/projects.css?v=0.17.2-nav">
-  <script src="/static/flow-guide.js?v=0.17.1" defer></script><script src="/static/list-actions.js?v=2" defer></script><script src="/static/list-selection.js?v=1" defer></script><script src="/static/project-ai.js?v=1" defer></script><script src="/static/projects.js?v=0.18.0" defer></script><link rel="stylesheet" href="/static/project-ai.css?v=1"><link rel="stylesheet" href="/static/assessment.css?v=0.18.0">
-<link rel="stylesheet" href="/static/shell.css?v=0.17.2-nav"><link rel="stylesheet" href="/static/flow-guide.css?v=0.17.1"><link rel="stylesheet" href="/static/product.css?v=0.17.1"><link rel="stylesheet" href="/static/list-selection.css?v=1"></head>
+  <script src="/static/flow-guide.js?v=0.17.1" defer></script><script src="/static/project-ai.js?v=1" defer></script><script src="/static/detail-modules.js?v=0.19.0" defer></script><script src="/static/projects.js?v=0.19.0" defer></script><link rel="stylesheet" href="/static/project-ai.css?v=1"><link rel="stylesheet" href="/static/assessment.css?v=0.18.0">
+<link rel="stylesheet" href="/static/shell.css?v=0.17.2-nav"><link rel="stylesheet" href="/static/flow-guide.css?v=0.17.1"><link rel="stylesheet" href="/static/product.css?v=0.17.1"><link rel="stylesheet" href="/static/detail-modules.css?v=0.19.0"></head>
 <body class="presentation">
-  <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"><a href="/projects" aria-current="page">项目数据</a><a href="/documents">规范资料</a><a href="/knowledge">规范检索</a><a href="/rules">规则库</a><a href="/cad">CAD读取</a><a href="/experiments">策略实验</a><a href="/reports">报告中心</a><a href="/tasks">后台任务</a></nav><span class="tool-local">本地工作台</span></header>
+  <header class="tool-header"><a class="tool-brand" href="/projects"><span class="tool-symbol" aria-hidden="true">⌁</span><span><strong>道路线形核对</strong><small>ROAD ALIGNMENT CHECK</small></span></a><nav class="tool-nav" aria-label="功能导航"></nav><span class="tool-local">本地工作台</span></header>
   <main>
-    <section class="tool-intro"><div><p class="eyebrow">PROJECT DATA</p><h1>项目工作台</h1><p>从图纸读取参数，选择设计条件，比较规则值并保存报告。</p></div><div class="tool-tags"><span>JSON / CSV / CAD</span><span>本地保存</span><span class="tag-amber">七类线形指标</span></div></section>
+    <section class="tool-intro"><div><p class="eyebrow">PROJECT DATA</p><h1>设计检查</h1><p>把设计中的数值与规范要求放在一起比较，再看原因和原文依据。<a href="/guide#check-scope">查看完整检查范围 ↗</a></p></div><div class="tool-tags"><span>JSON / CSV / CAD</span><span>本地保存</span><span class="tag-amber"><!-- CHECK_SCOPE_SUMMARY --></span></div></section>
 
     <div class="project-layout">
       <aside class="panel project-sidebar">
-        <p class="eyebrow">WORKSPACE</p><h2>选择项目</h2>
-        <label for="project-list">已保存项目</label><select id="project-list" disabled><option value="">正在载入…</option></select>
-        <button id="delete-project" type="button" class="button secondary" disabled>删除所选项目</button>
-        <button id="undo-project-delete" type="button" class="button secondary" hidden>撤销删除</button><details class="list-batch" id="project-batch"><summary>多选 / 批量删除</summary><div class="list-batch-tools"><label><input type="checkbox" data-list-all>全选当前列表</label><span data-list-count aria-live="polite">已选 0 项</span><button type="button" class="button secondary" data-list-delete disabled>批量删除</button></div><div class="list-batch-items" data-list-items role="group" aria-label="勾选要删除的项目" tabindex="0"></div></details>
-        <form id="create-form"><label for="project-name">新项目名称</label><input id="project-name" maxlength="120" required placeholder="例如：公路路线课程设计"><button class="button secondary" id="create-project" type="submit">新建项目</button></form>
-        <div class="template-links"><h3>输入模板</h3><a href="/api/projects/templates/json">下载 v2 JSON</a><a href="/api/projects/templates/csv">下载 CSV</a></div>
-        <p class="sidebar-note">每次保存均保留历史版本。
+        <p class="eyebrow">WORKSPACE</p><h2>选择演示设计</h2>
+        <label for="project-list">已有设计</label><select id="project-list" disabled><option value="">正在载入…</option></select>
+
+
+        <p><a class="button secondary" href="/start">导入文件，新建项目 →</a></p>
+
+        <p class="sidebar-note">先选一个设计，再按右侧步骤检查。
 <a href="/guide">第一次使用？查看完整流程 ↗</a></p>
       </aside>
       <div class="project-content">
         <p id="project-message" class="project-message" role="status" aria-live="polite"></p>
 
-        <section id="project-empty" class="panel project-empty"><span aria-hidden="true">⌁</span><h2>创建或选择一个项目</h2><p>项目会保存输入、单位换算、条件来源和检查记录。</p></section>
+        <section id="project-empty" class="panel project-empty"><span aria-hidden="true">⌁</span><h2>打开已有项目，或从新文件开始</h2><p>在左侧选择演示设计，查看读取的参数、运行比较并解释结果。</p><a class="button primary" href="/start">导入文件，新建项目 →</a></section>
         <div id="project-workspace" hidden>
-<section class="panel project-section"><div class="project-heading"><div><p class="eyebrow">CURRENT PROJECT</p><h2 id="current-project-title"></h2></div><span id="revision-label" class="revision-label"></span></div><a id="project-reports" href="/reports">查看本项目报告 ↗</a></section>
-<details id="import-panel" class="panel project-section" open><summary>导入 / 更新数据 <small>选择一种来源即可</small></summary><div class="import-paths"><div><h3 id="cad-upload-title">从 CAD 图纸开始</h3><label for="project-cad-file">DWG / DXF 图纸</label><input id="project-cad-file" type="file" accept=".dwg,.dxf"><p class="sidebar-note">最大32MB。DWG在本机转换副本，自动识别断面，或选择平面路线对象。</p><a id="open-cad-workbench" href="/cad">使用已上传的图纸 ↗</a></div><div><h3>已有设计参数表</h3><div class="import-row"><label for="design-file">设计参数文件（JSON / CSV）</label><input id="design-file" type="file" accept=".json,.csv,application/json,text/csv"><small>UTF-8 · 最大256KB · 最多200项。模板在左侧下载。</small><button id="import-file" class="button secondary" disabled>导入并保存</button></div></div></div><div id="csv-panel" hidden><div class="csv-heading"><h3>CSV 字段对应</h3><label for="csv-mode">文件数据模式</label><select id="csv-mode"><option value="SIMULATION">模拟条件</option><option value="ACTUAL">实际设计资料</option></select></div><p id="csv-info"></p><div id="csv-mapping" class="mapping-grid"></div><details><summary>原始数据预览</summary><div id="csv-preview" class="project-table-wrap"></div></details></div></details>
+<section class="panel project-section"><div class="project-heading"><div><p class="eyebrow">CURRENT PROJECT</p><h2 id="current-project-title"></h2></div><span id="revision-label" class="revision-label"></span></div><a id="project-reports" href="/reports">查看这份设计的结果 ↗</a></section>
+<details id="import-panel" class="panel project-section" open><summary>读取设计文件</summary><div class="import-paths"><div><h3 id="cad-upload-title">读取 CAD 图纸</h3><label for="project-cad-file">DWG / DXF 图纸</label><input id="project-cad-file" type="file" accept=".dwg,.dxf" disabled><p class="sidebar-note">最大32MB。DWG在本机转换副本，自动识别断面，或选择平面路线对象。</p><a id="open-cad-workbench" href="/start">使用已上传的图纸 ↗</a></div><div><h3>读取设计参数表</h3><div class="import-row"><label for="design-file">设计参数文件（JSON / CSV）</label><input id="design-file" type="file" accept=".json,.csv,application/json,text/csv" disabled><small>读取文件中的参数，完成后进入条件设置。</small><button id="import-file" class="button secondary" disabled>保存当前项目数据</button></div></div></div><div id="csv-panel" hidden><div class="csv-heading"><h3>CSV 字段对应</h3><label for="csv-mode">文件数据模式</label><select id="csv-mode"><option value="SIMULATION">模拟条件</option><option value="ACTUAL">实际设计资料</option></select></div><p id="csv-info"></p><div id="csv-mapping" class="mapping-grid"></div><details><summary>原始数据预览</summary><div id="csv-preview" class="project-table-wrap"></div></details></div></details>
           <div id="data-sections" hidden>
             <section id="conditions-section" class="panel project-section">
               <div class="project-heading"><div><p class="eyebrow">CONDITIONS</p><h2>设计条件</h2></div><span id="mode-label" class="revision-label"></span></div>
-              <p><a id="return-to-drawing" hidden>← 返回这张图纸修改读取或单位</a></p><div class="condition-choice"><p>规则值由设计速度和适用条件决定。模拟条件可用于方案比较。</p><div class="choice-actions"><button id="use-demo-conditions" type="button" class="button secondary">填入模拟条件</button><button id="use-real-conditions" type="button" class="button secondary">填写实际条件</button></div><p id="condition-route-hint" aria-live="polite"></p></div><form id="conditions-form">
+              <p><a id="return-to-drawing" hidden>← 返回这张图纸修改读取或单位</a></p><div class="condition-choice"><p>规则值由设计速度和适用条件决定。模拟条件可用于方案比较。</p><div class="choice-actions"><button id="use-demo-conditions" type="button" class="button secondary">使用课程演示条件</button><button id="use-real-conditions" type="button" class="button secondary">按设计说明填写</button></div><p id="condition-route-hint" aria-live="polite"></p></div><form id="conditions-form">
                 <div class="conditions-grid">
                   <div><label for="condition-mode">数据模式</label><select id="condition-mode"><option value="SIMULATION">模拟条件</option><option value="ACTUAL">实际设计资料</option></select></div>
                   <div><label for="condition-speed">设计速度（km/h）</label><input id="condition-speed" type="number" min="1" max="200" step="1" placeholder="未知时留空"></div>
                   <div><label for="condition-unit">CAD 原始长度单位</label><select id="condition-unit"><option value="UNKNOWN">按参数声明 / 未设置</option><option value="m">米 m</option><option value="mm">毫米 mm</option></select></div>
                   <div><label for="condition-normal">是否按正常情况的一般值检查</label><select id="condition-normal"><option value="">未知</option><option value="true">是</option><option value="false">否</option></select></div>
-                  </div><details id="condition-extra" class="condition-extra"><summary>纵坡检查还需要这些条件</summary><div class="conditions-grid"><div><label for="condition-elevation">海拔（m）</label><input id="condition-elevation" type="number" min="-500" max="9000" step="any" placeholder="未知时留空"></div>
+                  </div><details id="condition-extra" class="condition-extra"><summary>最大纵坡规则的采用条件</summary><div class="conditions-grid"><div><label for="condition-elevation">海拔（m）</label><input id="condition-elevation" type="number" min="-500" max="9000" step="any" placeholder="未知时留空"></div>
                   <div><label for="condition-ice">冰雪地区</label><select id="condition-ice"><option value="">未知</option><option value="true">是</option><option value="false">否</option></select></div>
                   <div><label for="condition-segment">路段类型</label><select id="condition-segment"><option value="UNKNOWN">未知</option><option value="OPEN_ROAD">普通路段</option><option value="BRIDGE">桥梁</option><option value="TUNNEL">隧道</option></select></div>
                   <div><label for="condition-exception">采用例外条件</label><select id="condition-exception"><option value="">未知</option><option value="true">是</option><option value="false">否</option></select></div>
                 </div>
 </details><p class="sidebar-note">JSON / CSV 按每个参数的单位换算；CAD 单位未知时请保留未知。模拟条件会标记在检查报告中。</p>
+                <p id="detail-selection-status" class="detail-selection-status" aria-live="polite"></p>
+                <details id="detail-settings"><summary>细则模块与逐项参数 <small id="detail-selection-summary"></small></summary><p>按需要选择检查模块。图纸已读取的三段长度、相邻直线和坡度会自动带入。这里可补充采用条件、桥梁位置及交通情况。</p><button type="button" id="detail-enable-all" class="button secondary">启用本图相关细则</button><div id="detail-module-list"></div><p id="detail-empty" hidden>当前参数没有匹配的细则分支。</p><div id="detail-editor"><label for="detail-item">选择需要补充的参数</label><select id="detail-item"></select><p id="detail-item-value"></p><div id="detail-fields"></div><button type="button" id="detail-apply-family" class="button secondary" hidden>将采用条件应用到所有竖曲线参数</button></div></details>
                 <label for="condition-note">条件资料出处（可选）</label><input id="condition-note" maxlength="1200" placeholder="有任务书、设计说明时填写；没有可留空">
-                <div class="condition-actions"><button id="save-conditions" type="submit" class="button secondary" disabled>保存条件并开始检查 →</button><span id="conditions-state"></span></div>
+                <div class="condition-actions"><button id="save-conditions" type="submit" class="button secondary" disabled>开始检查 →</button><span id="conditions-state"></span></div>
               </form>
-              <details><summary>各条件的来源记录</summary><div id="provenance-table" class="project-table-wrap"></div></details>
+
             </section>
             <section id="check-section" class="panel project-section check-panel">
-              <div class="project-heading"><div><p class="eyebrow">RESULTS</p><h2>规则值比较</h2></div><button id="check-project" class="button primary">按当前数据检查</button></div>
+              <div class="project-heading"><div><p class="eyebrow">RESULTS</p><h2>④ 查看数值比较</h2></div><button id="check-project" class="button primary">按当前数据检查</button></div>
               <p id="check-state" class="check-state"></p><p class="rule-note">分别显示一般值、极限值或最小值，并说明比较原因和采用条件。</p>
-              <div id="check-result" hidden><div id="check-summary" class="assessment-counts"></div><div id="formal-summary" class="formal-line"></div><p id="assessment-conditions" class="assessment-conditions"></p><details><summary>这些结果是什么意思？</summary><ul id="assessment-legend"></ul></details><details id="common-pending" class="common-pending"><summary>查看需要补充的内容</summary><ul id="pending-reasons"></ul></details><label class="assessment-filter"><input type="checkbox" id="only-attention" checked>只看需关注项（取消勾选可查看全部）</label><p id="attention-empty" hidden>当前没有需关注项；可取消筛选查看全部比较过程。</p><div id="check-table" class="project-table-wrap"></div><div id="check-links" class="project-report-links"></div><details><summary>规则与对象状态</summary><p id="formal-audit-record"></p></details></div>
+              <div id="check-result" hidden><div id="check-summary" class="assessment-counts"></div><div id="formal-summary" class="formal-line"></div><p id="assessment-conditions" class="assessment-conditions"></p><details><summary>这些结果是什么意思？</summary><ul id="assessment-legend"></ul></details><section id="common-pending" class="check-blockers" aria-labelledby="pending-title" hidden><h3 id="pending-title">这次检查还需要补充</h3><p>下面列出具体缺项。其他已完成的比较照常显示。</p><ul id="pending-reasons"></ul></section><label class="assessment-filter"><input type="checkbox" id="only-attention">只看需关注项（取消勾选可查看全部）</label><p id="attention-empty" hidden>当前没有需关注项；可取消筛选查看全部比较过程。</p><div id="check-table" class="project-table-wrap"></div><details id="detail-results-panel" class="course-details" open hidden><summary>本次细则检查</summary><div id="detail-check-results"></div></details><div id="check-links" class="project-report-links"></div></div>
             </section>
 <section id="project-ai" class="project-ai panel" hidden></section>
-<details class="panel project-section"><summary>参数与单位换算 <small id="measurement-count"></small></summary><div class="project-heading"><div><p class="eyebrow">PARAMETERS</p><h2>参数与单位换算</h2></div><div class="project-report-links"><a id="export-design" class="inline-link">导出 JSON</a><a id="export-csv" class="inline-link">导出 CSV</a></div></div>
+<details class="panel project-section"><summary>参数与单位换算 <small id="measurement-count"></small></summary><div class="project-heading"><div><p class="eyebrow">PARAMETERS</p><h2>参数与单位换算</h2></div><div class="project-report-links"></div></div>
               <div id="measurements" class="project-table-wrap"></div>
               <details><summary>数据完整性提示</summary><ul id="data-issues" class="data-issues"></ul></details>
-              <details><summary>标准化数据详情</summary><pre id="canonical-json"></pre></details>
-            </details>
-            <section id="source-audit-section" class="panel project-section" hidden>
-              <div class="project-heading"><div><p class="eyebrow">SOURCE COMPARISON</p><h2>设计表与 CAD 对照</h2></div><span id="source-audit-status" class="revision-label"></span></div>
-              <p id="source-audit-notice" class="rule-note"></p>
-              <div id="source-audit-summary" class="project-counts"></div>
-              <h3>资料中的矛盾</h3><ul id="source-conflicts" class="data-issues"></ul>
-              <details><summary>查看逐项数值核对</summary><div id="source-checks" class="project-table-wrap"></div></details>
-              <details><summary>原始文件摘要与读取范围</summary><div id="source-files" class="project-table-wrap"></div><ul id="source-limits" class="data-issues"></ul></details>
-            </section>
 
-            <details class="panel project-section"><summary>版本与检查历史</summary><div class="history-grid"><div><h3>数据版本</h3><div id="revision-history"></div></div><div><h3>检查记录</h3><div id="check-history"></div></div></div></details>
+            </details>
+
+
+
           </div>
         </div>
       </div>
     </div>
-    <footer><span>本地数据处理 · 记录可追溯</span><span>v0.17.1</span></footer>
+    <footer><span>本地数据处理 · 记录可追溯</span><span>v0.19.0</span></footer>
   </main>
 </body>
 </html>

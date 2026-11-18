@@ -7,11 +7,14 @@ from collections import defaultdict, Counter
 import math
 import re
 import unicodedata
+from ezdxf.math import Vec3
 
-from cad_geometry import load, walk
+from cad_geometry import load, walk, text_angle
+from section_rules import normal_sections
+from profile_layout import COMBINED, GRADE_HEADER, GRADE_VALUE, LENGTH_HEADER, declared_pairs, headings, localize, table_values
 from design_schema import normalize_design
 
-VERSION = 'drawing-semantics-2'
+VERSION = 'drawing-semantics-4'
 NUM = r'[+-]?\d+(?:\.\d+)?'
 STATION = re.compile(r'(?P<route>[A-Z0-9]*?)K(?P<km>\d+)\+(?P<m>\d+(?:\.\d+)?)', re.I)
 
@@ -25,7 +28,7 @@ def station(text):
     return (m['route'].upper(), int(m['km'])*1000+float(m['m'])) if m else None
 
 
-def pos(t): return t['insert_wcs'][:2]
+def pos(t): return t.get('table_xy', t['insert_wcs'][:2])
 def height(t): return max(t['height_raw'], 1e-8)
 def evidence(t):
     return {k: t[k] for k in ('text', 'source_path', 'layer', 'insert_wcs')}
@@ -34,10 +37,12 @@ def evidence(t):
 def classify(inv):
     strings = [clean(t.get('tag',''))+' '+clean(t['text']) for t in inv['texts'] if t['visible']]
     joined = '\n'.join(strings)
-    if re.search(r'(左右?路基宽|左路基宽|右路基宽|填方面积|挖方面积|leftwidth|rightwidth|cutarea|fillarea)', joined, re.I):
+    if re.search('|'.join(FIELDS[k] for k in ('left_width','right_width','cut_area','fill_area')), joined, re.I):
         return 'SECTIONS'
     if re.search(r'坡度.*坡长|纵断面|竖曲线|纵坡|grade.*length', joined, re.I): return 'PROFILE'
-    if re.search(r'标准横断面|横断面|行车道|硬路肩', joined): return 'STANDARD'
+    if (any(GRADE_HEADER.fullmatch(v.strip()) for v in strings) and any(LENGTH_HEADER.fullmatch(v.strip()) for v in strings)) or any(GRADE_VALUE.match(v.strip()) for v in strings):
+        return 'PROFILE'
+    if re.search(r'标准横断面|横断面|行车道|硬路肩|(?:typical|standard|road)cross[-‐]?section', joined, re.I): return 'STANDARD'
     return 'UNKNOWN'
 
 
@@ -51,26 +56,35 @@ def check(kind, label, actual, expected, tolerance, refs):
 def profile(texts, unit):
     """Find labelled grade/length bands, including split-sheet total annotations."""
     length_tolerance = .03 / {'m':1.,'cm':.01,'mm':.001}[unit]
-    headers = [t for t in texts if re.search(r'坡度.*坡长|纵坡.*坡长|grade.*length', clean(t['text']), re.I)]
+    texts = localize(texts, clean)
+    if texts is None:
+        return {'grades': [], 'vertical_curves': [], 'checks': [], 'issues': ['同一张图有多种纵坡表头方向。请把各方向的图幅分开读取，以便对应坡度与坡长。']}
+    headers = headings(texts, clean, pos, height)
     portions = []; issues = []; checks = []; bands = []
     for band_id, header in enumerate(headers):
         x, y = pos(header); h = height(header)
         next_x = min([pos(t)[0] for t in headers if pos(t)[0]>x+h and abs(pos(t)[1]-y)<2*h] or [float('inf')])
         bands.append({'id':band_id,'x_min':x,'x_max':next_x,'y':y,'h':h})
-        band = [t for t in texts if x+2*h < pos(t)[0] < next_x and abs(pos(t)[1]-y)<3*h]
-        grades = [t for t in band if .45*h < pos(t)[1]-y < 2*h and re.fullmatch(NUM+r'%?', clean(t['text']))]
-        lengths = [t for t in band if .45*h < y-pos(t)[1] < 2*h and re.fullmatch(NUM+r'(?:\('+NUM+r'\))?(?:m)?', clean(t['text']))]
+        grades, lengths = table_values(header, texts, next_x, clean, pos, height)
+        if not grades or not lengths:
+            issues.append('坡度与坡长表头已找到，但数据行未能对应。请核对该图幅的两行标注。')
         used = set()
         for g in sorted(grades, key=lambda t:pos(t)[0]):
             candidates = sorted((t for t in lengths if tuple(t['source_path']) not in used), key=lambda t:abs(pos(t)[0]-pos(g)[0]))
             if not candidates or abs(pos(candidates[0])[0]-pos(g)[0])>12*h:
                 issues.append('坡度 '+g['text']+' 未找到对应坡长。'); continue
-            length = candidates[0]; used.add(tuple(length['source_path']))
+            length = candidates[0]
+            distance = abs(pos(length)[0]-pos(g)[0])
+            if (len(candidates)>1 and abs(pos(candidates[1])[0]-pos(g)[0])-distance < .25*h
+                    or any(other is not g and abs(pos(length)[0]-pos(other)[0]) < distance+.25*h for other in grades)):
+                issues.append('坡度 '+g['text']+' 对应多个可能的标注，未采用这组数据。')
+                continue
+            used.add(tuple(length['source_path']))
             nums = re.findall(NUM, clean(length['text'])); part = float(nums[0]); total = float(nums[-1])
             if not (0<part<=total and abs(float(clean(g['text']).rstrip('%')))<=100): continue
             portions.append({'grade_pct':float(clean(g['text']).rstrip('%')), 'part':part, 'length':total,
                              'split':len(nums)>1, 'x':pos(g)[0], 'y':y, 'h':h,
-                             'evidence':[evidence(g),evidence(length),evidence(header)],'_bands':[band_id]})
+                             'evidence':[evidence(g),evidence(length),evidence(header)]+([evidence(header['length_heading'])] if 'length_heading' in header else []),'_bands':[band_id]})
     # Group page rows top-to-bottom, then left-to-right. Never depend on entity order.
     portions.sort(key=lambda p:(-round(p['y']/max(p['h']*4,1e-8)), p['x']))
     grades=[]
@@ -86,22 +100,30 @@ def profile(texts, unit):
         if g['split']:
             checks.append(check('ANNOTATION',g['id']+' 跨页坡长分段之和',g['part_sum'],g['length'],length_tolerance,g['evidence']))
     # Explicit labelled records support other exporters without the grade/length table layout.
-    if not grades:
-        for t in sorted(texts,key=lambda t:(-pos(t)[1],pos(t)[0])):
-            s=clean(t['text']); g=re.search(r'(?:纵坡|坡度|grade|i)[=:]('+NUM+r')%',s,re.I)
-            length=re.search(r'(?:坡长|length|L)[=:]('+NUM+r')',s,re.I)
-            if g and length and float(length[1])>0:
-                grades.append({'id':'G'+str(len(grades)+1),'grade_pct':float(g[1]),'length':float(length[1]),
-                               'xs':[pos(t)[0]],'x':pos(t)[0],'y':pos(t)[1],'h':height(t),'evidence':[evidence(t)]})
+    pairs,unpaired = declared_pairs(texts,clean,pos,height)
+    if unpaired:
+        issues.append(f'{unpaired} 个纵坡标注未能唯一对应坡长，请对照所在图幅。')
+    if pairs and grades:
+        issues.append('同图另有单独标注的坡段，可能与表格重复。本次采用表格坡段，请对照单独标注。')
+    elif pairs:
+        explicit=[]
+        for t,percent,l,length in pairs:
+            refs=[evidence(t)]
+            if t is not l:
+                refs.append(evidence(l))
+            explicit.append({'id':'G'+str(len(grades)+len(explicit)+1),'grade_pct':percent,'length':length,
+                             'xs':[pos(t)[0]],'x':pos(t)[0],'y':pos(t)[1],'h':height(t),'evidence':refs})
         # Explicit grade/length labels have no table heading. Keep each drawing
         # row separate so a stacked sheet cannot supply the neighbouring grades.
-        bands=[]
-        for g in grades:
-            nearby=[b for b in bands if abs(b['y']-g['y'])<=2*max(b['h'],g['h'])]
+        explicit_bands=[]
+        for g in explicit:
+            nearby=[b for b in explicit_bands if abs(b['y']-g['y'])<=2*max(b['h'],g['h'])]
             if not nearby:
-                nearby=[{'id':len(bands),'x_min':float('-inf'),'x_max':float('inf'),'y':g['y'],'h':g['h']}]
-                bands+=nearby
+                nearby=[{'id':len(bands)+len(explicit_bands),'x_min':float('-inf'),'x_max':float('inf'),'y':g['y'],'h':g['h']}]
+                explicit_bands+=nearby
             g['_bands']=[nearby[0]['id']]
+        bands.extend(explicit_bands)
+        grades.extend(explicit)
     curves=[]
     for t in texts:
         s=clean(t['text'])
@@ -171,8 +193,8 @@ def profile(texts, unit):
 
 
 FIELDS={
- 'left_width':r'(?:左路基宽|左幅宽|leftwidth)',
- 'right_width':r'(?:右路基宽|右幅宽|rightwidth)',
+ 'left_width':r'(?:左(?:侧)?路基宽(?:度)?|左幅宽(?:度)?|leftwidth)',
+ 'right_width':r'(?:右(?:侧)?路基宽(?:度)?|右幅宽(?:度)?|rightwidth)',
  'total_width':r'(?:路基总宽|路基宽度|总宽|totalwidth)',
  'design_elevation':r'(?:设计高程|设计标高|designelevation)',
  'ground_elevation':r'(?:地面高程|地面标高|groundelevation)',
@@ -278,9 +300,24 @@ def sections(texts, length_unit, targets, max_gap):
             'fill_m3':sum(x.get('fill_volume',0) for x in intervals),'max_gap_m':max_gap}}
 
 
+WIDTH_NAMES = {'sealwidth':'铺装宽度','carriagewaywidth':'行车道宽度','lanewidth':'车道宽度',
+               'shoulder':'路肩','shoulderwidth':'路肩宽度','verge':'路侧带','vergewidth':'路侧带宽度',
+               **{name:name for name in ('路基宽度','行车道宽度','车道宽度','路肩宽度','硬路肩','土路肩','中央分隔带宽度')}}
+
+def named_width(override):
+    # DXF uses backslash-X to place a qualifier below the dimension line.
+    text=clean(re.sub(r'\\[XP]', ' ', override, flags=re.I)).lower().strip(':=')
+    for label,name in WIDTH_NAMES.items():
+        if text.endswith(label):raw=text[:-len(label)]
+        elif text.startswith(label):raw=text[len(label):]
+        else:continue
+        m=re.fullmatch('('+NUM+r')(mm|cm|m)?',raw.strip(':='))
+        if m:return float(m[1]),name,m[2]
+    return None
+
 def standard(path,texts,unit,targets):
     """Use DIMENSION text override/linear factor, not its raw plotted length."""
-    rows=[];checks=[];issues=[]
+    rows=[];checks=[];issues=[];dimensions=[]
     notes=[t for t in texts if re.search(r'(?:以|为)(cm|mm|m|厘米|毫米|米)(?:为)?单位',clean(t['text']))]
     units=[]
     for t in notes:
@@ -291,12 +328,26 @@ def standard(path,texts,unit,targets):
     factor={'m':1.,'cm':.01,'mm':.001}[actual]
     labels=[t for t in texts if clean(t['text']) in ('行车道','车道','硬路肩','土路肩','路基','中央分隔带','边沟')]
     for t in texts:
-        m=re.fullmatch('('+NUM+r')%',clean(t['text']))
+        value=clean(t['text'])
+        m=re.fullmatch('('+NUM+r')%',value)
+        role=None
+        limits=re.fullmatch('('+NUM+r')%MIN(?:IMUM)?[,/~-]?('+NUM+r')%MAX(?:IMUM)?CROSSFALL',value,re.I)
+        if limits and 0<=float(limits[1])<=float(limits[2])<=100:
+            for index,label in [(1,'横坡下限'),(2,'横坡上限')]:
+                rows.append({'kind':'CROSSFALL_LIMIT','label':label,'value':float(limits[index]),'unit':'%','evidence':[evidence(t)]})
+            continue
+        if not m:
+            m=re.fullmatch(r'(?:REFERTOCROSSSECTIONSFOR)?(?:路面横坡|横坡|CROSSFALL)[,:，]?(?:NOMINAL|名义)?('+NUM+r')%',value,re.I)
+            if m:
+                role='名义横坡（设计说明）' if re.search('nominal|名义',value,re.I) else '横坡标注（部位见原文）'
+            else:
+                m=re.fullmatch('('+NUM+r')%FALL',value,re.I)
+                if m:role='坡度标注（部位见原图）'
         if not m:continue
         near=sorted(labels,key=lambda p:math.dist(pos(p),pos(t)))
-        label=near[0]['text'] if near and math.dist(pos(near[0]),pos(t))<12*height(t) else '未关联部位'
-        row={'kind':'CROSSFALL','label':label,'value':float(m[1]),'unit':'%','evidence':[evidence(t)]}
-        if label!='未关联部位':row['evidence'].append(evidence(near[0]))
+        label=role or (near[0]['text'] if near and math.dist(pos(near[0]),pos(t))<12*height(t) else '未关联部位')
+        row={'kind':'SLOPE_NOTE' if role=='坡度标注（部位见原图）' else 'CROSSFALL','label':label,'value':float(m[1]),'unit':'%','evidence':[evidence(t)]}
+        if not role and label!='未关联部位':row['evidence'].append(evidence(near[0]))
         rows.append(row)
         if targets.get('crossfall') is not None and label in ('行车道','车道'):
             checks.append(check('PROJECT_TARGET',label+'横坡',abs(float(m[1])),targets['crossfall'],.05,row['evidence']))
@@ -304,21 +355,35 @@ def standard(path,texts,unit,targets):
         e=item['entity']
         if not item['visible'] or e.dxftype()!='DIMENSION' or (e.dxf.dimtype&15) not in (0,1):continue
         override=e.dxf.get('text','').strip();value=None;method='尺寸实体×DIMLFAC'
+        label='尺寸标注';dimension_factor=factor
         if override and override!='<>':
             m=re.fullmatch(NUM,clean(override))
-            if not m:continue
-            value=float(m[0]);method='尺寸文字覆盖值'
+            if m:value=float(m[0])
+            else:
+                named=named_width(override)
+                if not named:continue
+                value,label,unit_tag=named
+                if unit_tag:dimension_factor={'mm':.001,'cm':.01,'m':1.}[unit_tag]
+            method='尺寸文字覆盖值'
         else:
             try:value=float(e.get_measurement())*float(e.override().get('dimlfac',1.))
             except (ValueError,TypeError,AttributeError):continue
         if not math.isfinite(value) or value<=0:continue
         p=list(item['matrix'].transform(e.dxf.defpoint))
         # A dimension can span several lanes/shoulders. Nearest text is not its role.
-        label='尺寸标注'
         refs=[{'text':override or str(value),'source_path':item['path'],'layer':item['layer'],'insert_wcs':list(p),'method':method}]
-        rows.append({'kind':'DIMENSION','label':label,'value':value*factor,'unit':'m','evidence':refs})
+        row={'kind':'DIMENSION','label':label,'value':value*dimension_factor,'unit':'m','evidence':refs}
+        rows.append(row)
+        if e.dxf.hasattr('defpoint2') and e.dxf.hasattr('defpoint3'):
+            a,b=[item['matrix'].transform(e.dxf.get(k)) for k in ('defpoint2','defpoint3')]
+            direction = (item['matrix'].transform_direction(Vec3.from_deg_angle(e.dxf.get('angle', 0)))
+                         if (e.dxf.dimtype & 15) == 0 else b-a)
+            if abs(a.x-b.x)>0 and abs(direction.y)<=.02*abs(direction.x):
+                q=item['matrix'].transform(e.dxf.get('text_midpoint', e.dxf.defpoint))
+                dimensions.append(row|{'span':sorted((a.x,b.x)), 'row_y':q.y})
+    normal=normal_sections(texts,dimensions,clean,evidence,actual) if len(set(units))<=1 else []
     return {'standard_parameters':rows,'checks':checks,'issues':issues,'dimension_unit':actual,
-            'unit_evidence':[evidence(t) for t in notes]}
+            'unit_evidence':[evidence(t) for t in notes], 'normal_sections':normal}
 
 
 def analyze(path,inv,filename,source_sha,kind='AUTO',annotation_unit='m',targets=None,max_gap=100.):
@@ -329,13 +394,22 @@ def analyze(path,inv,filename,source_sha,kind='AUTO',annotation_unit='m',targets
             'checks':[],'issues':[],'measurements':[]}
     targets=targets or {}
     if kind=='PROFILE':
+        # Previous inventories did not store text direction. Read it from the verified
+        # DXF when reinterpreting. Historic saved results retain their original paths.
+        old_headers={tuple(t['source_path']) for t in texts if 'text_angle_deg' not in t and
+                     (COMBINED.fullmatch(clean(t['text'])) or GRADE_HEADER.fullmatch(clean(t['text'])) or GRADE_VALUE.match(clean(t['text'])))}
+        if old_headers and path:
+            angles={tuple(i['path']):text_angle(i) for i in walk(load(path)) if tuple(i['path']) in old_headers}
+            texts=[t | {'text_angle_deg':angles[tuple(t['source_path'])]} if tuple(t['source_path']) in angles else t for t in texts]
         parsed=profile(texts,annotation_unit);result.update(parsed)
+        if not parsed['grades'] and not parsed['issues']:
+            result['issues'].append('未识别到成对的纵坡和坡长。请查看图中坡度与坡长的原始标注。')
         factor={'m':1.,'cm':.01,'mm':.001}[annotation_unit]
         def measure(identity,metric,value,refs,unit='m',**extra):
             return {'id':identity,'metric':metric,'value':value,'unit':unit,'evidence':refs,**extra}
         for g in parsed['grades']:
             result['measurements'] += [measure(g['id']+'.grade','max_grade',g['grade_pct'],g['evidence'],'%'),
-                measure(g['id']+'.length','min_grade_length',g['length']*factor,g['evidence'])]
+                measure(g['id']+'.length','min_grade_length',g['length']*factor,([g['evidence'][1],g['evidence'][0],*g['evidence'][2:]] if len(g['evidence'])>1 else g['evidence']))]
         for c in parsed['vertical_curves']:
             if c['metric']:result['measurements'].append(measure(c['id']+'.radius',c['metric'],c['radius']*factor,c['evidence']))
             result['measurements'].append(measure(c['id']+'.length','vertical_curve_length',c['length']*factor,c['evidence']))

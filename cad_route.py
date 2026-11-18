@@ -165,8 +165,10 @@ def analyze(geometry,inventory,request):
         curve['radius_m']=curve['radius_raw']*factor if factor is not None else None
         curve['length_m']=curve['length_raw']*factor if factor is not None else None
         curve['distance_start_m']=curve['distance_start_raw']*factor if factor is not None else None
+    from cad_curve_details import compositions
+    curve_details = compositions(route, inventory, units, evidence, geometry['segments'])
     return {'geometry_sha256':fingerprint(geometry),'dxf_sha256':geometry['dxf_sha256'],'request':request,
-        'route':route,'units':units,'station_evidence':evidence,'length_m':route['length_raw']*factor if factor is not None else None,
+        'route':route,'units':units,'station_evidence':evidence,'curve_details':curve_details,'length_m':route['length_raw']*factor if factor is not None else None,
         'selection':{'layers':geometry['layers'],'segment_ids':wanted,'objects':len({all_segments[s]['object_id'] for s in wanted}),
             'unsupported_objects_in_layers':geometry['summary']['review_objects']},
         'role':{'state':'USER_RECORDED' if request.get('role_confirmed') else 'UNCONFIRMED',

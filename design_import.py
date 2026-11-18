@@ -13,7 +13,7 @@ CONDITION_FIELDS = ('design_speed_kmh', 'normal_conditions', 'elevation_m', 'icy
                     'segment_context', 'approved_exception', 'length_unit')
 CSV_FIELDS = ('case_id', 'title', 'mode', 'measurement_id', 'metric', 'value', 'unit',
               *CONDITION_FIELDS, 'deflection_angle_deg', 'includes_transitions', 'grade_segment_kind',
-              'description', 'source_json', 'unit_basis_json', 'provenance_json')
+              'description', 'source_json', 'unit_basis_json', 'provenance_json', 'detail_settings_json')
 REQUIRED_COLUMNS = ('measurement_id', 'metric', 'value', 'unit')
 ALIASES = {
     '编号': 'measurement_id', '对象编号': 'measurement_id', '指标': 'metric', '数值': 'value',
@@ -167,7 +167,7 @@ def import_csv(text, name, mapping, mode):
     file_sha = sha256(text.encode()).hexdigest()
     for n, row in rows:
         values = {k: convert_csv_value(row[column], k, n) for k, column in mapping.items()}
-        for key in ('case_id', 'title', 'mode', 'description', 'provenance_json', *CONDITION_FIELDS):
+        for key in ('case_id', 'title', 'mode', 'description', 'provenance_json', 'detail_settings_json', *CONDITION_FIELDS):
             value = values.get(key)
             if not known(value) or value == '':
                 continue
@@ -214,12 +214,16 @@ def import_csv(text, name, mapping, mode):
     return normalize_design({'schema_version': 2, 'case_id': common.get('case_id', 'csv-' + file_sha[:16]),
         'title': common.get('title', filename(name)), 'mode': mode, 'conditions': conditions,
         'description': common.get('description', ''),
-        'provenance': provenance, 'measurements': measurements})
+        'provenance': provenance, 'measurements': measurements,
+        'detail_settings': strict_json(common['detail_settings_json']) if common.get('detail_settings_json') else None})
 
 
 def export_csv(design):
     """Lossless v2 export, including declared source cells and unknown conditions."""
-    data = DesignData.model_validate(design).model_dump()
+    model = DesignData.model_validate(design)
+    data = model.model_dump()
+    if model.detail_settings:
+        data['detail_settings'] = model.detail_settings.model_dump(exclude_unset=True)
     out = StringIO(newline=''); writer = csv.DictWriter(out, fieldnames=CSV_FIELDS)
     writer.writeheader()
     compact = lambda value: json.dumps(value, ensure_ascii=False, separators=(',', ':'), allow_nan=False)
@@ -230,7 +234,8 @@ def export_csv(design):
                    deflection_angle_deg=item['deflection_angle_deg'], includes_transitions=item['includes_transitions'],
                    grade_segment_kind=item.get('grade_segment_kind'),
                    source_json=compact(item['source']), unit_basis_json=compact(item['unit_basis']),
-                   provenance_json=compact(data['provenance']))
+                   provenance_json=compact(data['provenance']),
+                   detail_settings_json=compact(data['detail_settings']) if data.get('detail_settings') else '')
         writer.writerow({k: str(v).lower() if isinstance(v, bool) else v for k, v in row.items()})
     return out.getvalue()
 
@@ -275,14 +280,14 @@ def adapt_drawing(drawing, selected_handles):
 
 
 def change_conditions(design, conditions, mode, evidence_note):
-    old = DesignData.model_validate(design).model_dump()
+    old = normalize_design(design)['design']
     new = {**old, 'mode': mode, 'conditions': conditions}
     for k, v in conditions.items():
         key = 'conditions.' + k
         previous = old['provenance'].get(key, basis('UNKNOWN', None))
         if not known(v):
             new['provenance'][key] = basis('UNKNOWN', None)
-        elif old['conditions'].get(k) != v or (mode == 'ACTUAL' and previous['kind'] == 'ASSUMED'):
+        elif old['conditions'].get(k) != v or (mode == 'ACTUAL' and previous['kind'] not in ('FILE_DECLARED', 'USER_RECORDED')):
             new['provenance'][key] = basis('ASSUMED' if mode == 'SIMULATION' else 'USER_RECORDED',
                                           evidence_note.strip() or ('使用者在项目工作台录入，未附外部资料' if mode == 'ACTUAL' else '项目工作台明确设置的教学模拟条件'))
     old_unit, new_unit = old['conditions']['length_unit'], conditions.get('length_unit', 'UNKNOWN')
@@ -299,7 +304,8 @@ def change_conditions(design, conditions, mode, evidence_note):
         if old_unit != new_unit and item['unit'] != 'UNKNOWN' and item['unit'] != new_unit:
             raise ValueError('本项目已有明确单位的CAD长度参数，不能在条件页覆盖单位；请返回图纸读取页选择正确单位，重新读取并保存参数。')
         assigning_unknown = item['unit'] == 'UNKNOWN' and new_unit != 'UNKNOWN'
-        confirming_assumption = mode == 'ACTUAL' and item['unit_basis']['kind'] == 'ASSUMED'
+        confirming_assumption = (mode == 'ACTUAL' and item['unit_basis']['kind'] not in ('FILE_DECLARED', 'USER_RECORDED')
+                                 and new_unit in ('m', 'mm') and item['unit'] == new_unit)
         if assigning_unknown or confirming_assumption:
             if assigning_unknown:
                 item['unit'] = new_unit

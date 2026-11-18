@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "standard": "JTG D20—2017",
+  "modules": [
+    {
+      "id": "small_angle",
+      "title": "小转角平曲线长度",
+      "handler": "small_angle",
+      "metrics": [
+        "horizontal_curve_length"
+      ],
+      "scope": "0°＜转角≤7°的完整平曲线；正常条件同时检查表7.8.1一般值及表7.8.2严格大于系数/转角，转角不足2°按2°计算。受限条件采用最小值。",
+      "not_covered": [
+        "零转角、回头曲线及完整平纵组合"
+      ],
+      "parameters": {
+        "speeds": [
+          120,
+          100,
+          80,
+          60,
+          40,
+          30,
+          20
+        ],
+        "coefficients": [
+          1400,
+          1200,
+          1000,
+          700,
+          500,
+          350,
+          280
+        ],
+        "minimums": [
+          200,
+          170,
+          140,
+          100,
+          70,
+          50,
+          40
+        ],
+        "min_angle": 2
+      },
+      "location_entry": "clause-7.8.2",
+      "table": "7.8.1 / 7.8.2",
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-7.1.1": "332d2b78074c5d2f369f7d85809b9e006935ffa5ccbc1b320c88b7f71668a3fa",
+        "clause-7.8.2": "5661028c951478e570f9819612cceff5ad7ff7a34f27bfb4ca128e1ab0a1e6ee",
+        "note-7.8.2": "ff0b55130fb066094e8b4bab9e6996adf0e72a5495143953303c0772b6506c8b",
+        "table-7.8.1": "e884659fcc1be9b34c1632f499457a96c1e190ad1b1020994d3dc461a3536c05",
+        "note-7.8.1": "b1d83ae6adaf0d87c1a9e502589957b8209d99b1a85d9c66e86bdcaa0c9ed5bb"
+      },
+      "location": {
+        "pdf_page": 46,
+        "printed_page": "36",
+        "page_image_sha256": "c2a4d5d7328cb7fe4c1f79057753106b22a45a8e125bca4b29ce0691ebf98c46"
+      },
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "relief_grade",
+      "title": "连续上坡缓和坡段",
+      "handler": "relief_grade",
+      "metrics": [
+        "min_grade_length"
+      ],
+      "scope": "已明确为连续上坡缓和坡段：坡长严格大于表8.3.1，速度≤80时坡度绝对值≤3%，速度>80时≤2.5%。",
+      "not_covered": [
+        "缓和坡段设置位置、间距及表8.3.2最大坡长"
+      ],
+      "parameters": {
+        "speed_break": 80,
+        "low_speed_max_grade": 3,
+        "high_speed_max_grade": 2.5
+      },
+      "location_entry": "clause-8.3.3",
+      "table": "8.3.1 / 8.3.3",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "table-8.3.1": "f367f9ba5c0f5ef59a01bb79c867aeb7c9030348e247cc0a2a36d531dc328918",
+        "clause-8.3.3": "e1eb4460bbfde2cea3b338bbae0acf49cc10bae65989b5115b4e486d51f294eb"
+      },
+      "location": {
+        "pdf_page": 52,
+        "printed_page": "42",
+        "page_image_sha256": "91f205dd2a4a46a5704a9aae0191006553debd715937885d77fbc9e005f7e98d"
+      },
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "vertical_limits",
+      "title": "竖曲线受限取值",
+      "handler": "vertical_limits",
+      "metrics": [
+        "crest_radius",
+        "sag_radius",
+        "vertical_curve_length"
+      ],
+      "scope": "同时列出一般值与极限值；正常条件采用一般值，受限条件并记录技术经济论证依据后按极限值比较。",
+      "not_covered": [
+        "论证材料内容的真实性和充分性、视距及平纵组合"
+      ],
+      "parameters": {
+        "rows": {
+          "crest_radius": [
+            1,
+            2
+          ],
+          "sag_radius": [
+            3,
+            4
+          ],
+          "vertical_curve_length": [
+            5,
+            6
+          ]
+        }
+      },
+      "location_entry": "table-8.6.1",
+      "table": "8.6.1",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "table-8.6.1": "680dd96ba00880d70771fa67ddf8df4b2341be85103f38bbecc4cb2594d8c640",
+        "clause-8.6.1": "2026c307849b194214bc52b1a9d18f7bf79abd646e18f06bde63c4af066f03bf",
+        "note-8.6.1": "99ab6f18a9564d4525685e944587139eb669f4959d26a678844f9a9c187f7bea"
+      },
+      "location": {
+        "pdf_page": 54,
+        "printed_page": "44",
+        "page_image_sha256": "6cab9a839b6576ff7ffd1803e9d2c9461b2656d29a37f33a26054f852e539a76"
+      },
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "tunnel_grade",
+      "title": "隧道纵坡基础范围",
+      "handler": "tunnel_grade",
+      "metrics": [
+        "max_grade"
+      ],
+      "scope": "隧道长度≥100m且未采用经论证例外时，纵坡绝对值严格大于0.3%且严格小于3%。",
+      "not_covered": [
+        "短于100m隧道的具体取值、经论证放宽、单向坡/人字坡布设及洞口衔接"
+      ],
+      "parameters": {
+        "minimum_length": 100,
+        "lower": 0.3,
+        "upper": 3
+      },
+      "location_entry": "clause-8.2.5",
+      "table": "8.2.5",
+      "version": 1,
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "entry_hashes": {
+        "clause-8.2.5": "116c79364dbd9c8daf4f0ae31947591e82ff3a70f1ef2dac05abdf05e8889a22"
+      },
+      "location": {
+        "pdf_page": 51,
+        "printed_page": "41",
+        "page_image_sha256": "902448c2a899899b44a6ad92208850ec7ddb05a1996ad7a0a0dfd07e5f0aac0e"
+      },
+      "transcription": "已过；原页及数值位置见本模块来源记录。",
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      }
+    },
+    {
+      "id": "spiral_composition",
+      "title": "回旋线与圆曲线长度关系",
+      "handler": "spiral_composition",
+      "version": 2,
+      "metrics": [
+        "horizontal_curve_length"
+      ],
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      },
+      "scope": "设计速度≥60km/h的基本回旋线组合：分别显示三段长度接近性、实际比例及差异图，再单独核对两端回旋线参数比≤2。",
+      "not_covered": [
+        "原文未给长度接近性的数值容差；S形、卵形、凸形等其他组合另核"
+      ],
+      "parameters": {
+        "maximum_parameter_ratio": 2
+      },
+      "location_entry": "clause-9.2.4.1",
+      "table": "9.2.4第1款",
+      "entry_hashes": {
+        "clause-9.2.4.1": "2615753e17b81ba4ef4ab4598ab45de889fdcf00269241dcf7ee5e6096f5e0a3"
+      },
+      "location": {
+        "pdf_page": 57,
+        "printed_page": "47",
+        "page_image_sha256": "247f8d8b0fe324989e4053c7171eb3ecd54a3418fba306184e14a6e98dbcbff8"
+      },
+      "transcription": "已过；原页及数值位置见本模块来源记录。"
+    }
+  ]
+}

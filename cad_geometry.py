@@ -86,6 +86,16 @@ def walk(doc):
         handle=entity.dxf.get('handle')
         yield from visit(entity,Matrix44(),['MODELSPACE',str(handle) if handle else 'index:'+str(index)])
 
+def text_angle(item):
+    entity=item['entity']
+    angle=entity.get_rotation() if entity.dxftype()=='MTEXT' else entity.dxf.get('rotation',0)
+    direction=Vec3.from_deg_angle(angle)
+    if entity.dxftype()!='MTEXT':
+        direction=entity.ocs().to_wcs(direction)
+    direction=item['matrix'].transform_direction(direction)
+    return finite(math.degrees(math.atan2(direction.y,direction.x)))
+
+
 def text_record(item):
     entity=item['entity'];kind=entity.dxftype();raw=entity.plain_text()
     insert=Vec3(entity.dxf.insert)
@@ -94,8 +104,11 @@ def text_record(item):
     scale=max(item['matrix'].transform_direction(Vec3(1,0,0)).magnitude,item['matrix'].transform_direction(Vec3(0,1,0)).magnitude)
     return {'source_path':item['path'],'handle':entity.dxf.get('handle'),'type':kind,'layer':item['layer'],
             'visible':item['visible'],'text':raw[:2000],'text_truncated':len(raw)>2000,
-            'insert_wcs':xyz(item['matrix'].transform(insert)),'height_raw':finite(height*scale),
+            'insert_wcs':xyz(item['matrix'].transform(insert)),'height_raw':finite(height*scale),'text_angle_deg':text_angle(item),
             **({'tag':str(entity.dxf.tag)} if kind=='ATTRIB' else {})}
+
+def has_paper_drawing(doc):
+    return any(e.dxftype()!='VIEWPORT' for layout in doc.layouts if not layout.is_modelspace for e in layout)
 
 def inventory(path):
     doc=load(path);layers={};types=Counter(e.dxftype() for e in doc.modelspace());texts=[];problems=[];count=0
@@ -121,6 +134,7 @@ def inventory(path):
     result.sort(key=lambda v:(-v['candidate_score'],v['name']))
     return {'parser_version':VERSION,'ezdxf_version':ezdxf.__version__,'source':{'dxf_sha256':sha256(Path(path).read_bytes()).hexdigest(),
             'dxf_version':doc.dxfversion,'bytes':Path(path).stat().st_size},'units':unit_record(doc),
+            'paper_only':not types and has_paper_drawing(doc),
             'modelspace_total':sum(types.values()),'modelspace_types':dict(types),'expanded_objects':count,
             'layers':result,'texts':texts,'issues':problems,'role_state':'UNCONFIRMED'}
 

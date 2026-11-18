@@ -1,0 +1,214 @@
+{
+  "schema_version": 1,
+  "modules": [
+    {
+      "id": "spiral_minimum",
+      "title": "前后回旋线最小长度",
+      "handler": "spiral_minimum",
+      "version": 1,
+      "metrics": [
+        "horizontal_curve_length"
+      ],
+      "scope": "核对设计速度60、80、100、120km/h的基本回旋线，前后两段分别≥表7.4.3的50、70、85、100m；允许相等。",
+      "not_covered": [
+        "设计速度≤40km/h及四级公路过渡段分类；回旋线不短于超高过渡段的组合要求"
+      ],
+      "parameters": {
+        "speeds": [
+          120,
+          100,
+          80,
+          60
+        ],
+        "minimums_m": [
+          100,
+          85,
+          70,
+          50
+        ]
+      },
+      "document_sha256": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+      "review_state": "VERIFIED",
+      "review_record": {
+        "status": "已过",
+        "date": "2026-11-16",
+        "method": "对照本机PDF原页、表格数值及条款条件",
+        "authorization_quote": "你对照原文检查直接当成人工复核已过",
+        "independent_human_source_check": false
+      },
+      "location_entry": "table-7.4.3",
+      "table": "7.4.3第3款 / 表7.4.3",
+      "entry_hashes": {
+        "table-7.4.3": "463ce036a25d9f4586146830176822ec7aea6600bbbda51a6853dd9de08f45a5"
+      },
+      "location": {
+        "pdf_page": 43,
+        "printed_page": "33",
+        "page_image_sha256": "7e33b3bc3a9f33fb6e37652fcc2ba7c76ba06ac9b4b0dbdbe7db99f1037a0731"
+      },
+      "page_source": {
+        "entry_id": "table-7.4.3",
+        "document_id": "doc-51eda3788aa1939df57196a1",
+        "document_version": "51eda3788aa1939df57196a1b426ddea480ea35bbc659ffddc5a099f4c74c709",
+        "title": "表7.4.3 回旋线最小长度",
+        "kind": "table",
+        "curated_text": "7.4.3 第3款 回旋线最小长度应符合表7.4.3的规定。\n表7.4.3 回旋线最小长度：设计速度120、100、80、60、40、30、20km/h，对应100、85、70、50、35、25、20m。\n注：四级公路为超高、加宽过渡段长度。",
+        "table_grid": [
+          [
+            "设计速度（km/h）",
+            "120",
+            "100",
+            "80",
+            "60",
+            "40",
+            "30",
+            "20"
+          ],
+          [
+            "回旋线最小长度（m）",
+            "100",
+            "85",
+            "70",
+            "50",
+            "35",
+            "25",
+            "20"
+          ]
+        ],
+        "cells": [
+          {
+            "row": 0,
+            "col": 0,
+            "raw_value": "设计速度（km/h）",
+            "resolved_value": "设计速度（km/h）",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 1,
+            "raw_value": "120",
+            "resolved_value": "120",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 2,
+            "raw_value": "100",
+            "resolved_value": "100",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 3,
+            "raw_value": "80",
+            "resolved_value": "80",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 4,
+            "raw_value": "60",
+            "resolved_value": "60",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 5,
+            "raw_value": "40",
+            "resolved_value": "40",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 6,
+            "raw_value": "30",
+            "resolved_value": "30",
+            "inherited_from": null
+          },
+          {
+            "row": 0,
+            "col": 7,
+            "raw_value": "20",
+            "resolved_value": "20",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 0,
+            "raw_value": "回旋线最小长度（m）",
+            "resolved_value": "回旋线最小长度（m）",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 1,
+            "raw_value": "100",
+            "resolved_value": "100",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 2,
+            "raw_value": "85",
+            "resolved_value": "85",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 3,
+            "raw_value": "70",
+            "resolved_value": "70",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 4,
+            "raw_value": "50",
+            "resolved_value": "50",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 5,
+            "raw_value": "35",
+            "resolved_value": "35",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 6,
+            "raw_value": "25",
+            "resolved_value": "25",
+            "inherited_from": null
+          },
+          {
+            "row": 1,
+            "col": 7,
+            "raw_value": "20",
+            "resolved_value": "20",
+            "inherited_from": null
+          }
+        ],
+        "source_locations": [
+          {
+            "pdf_page": 43,
+            "printed_page": "33",
+            "page_image": "pages/0043.png",
+            "page_image_sha256": "7e33b3bc3a9f33fb6e37652fcc2ba7c76ba06ac9b4b0dbdbe7db99f1037a0731",
+            "locator_kind": "FULL_PAGE_REVIEWED_TRANSCRIPTION",
+            "bbox": [
+              0,
+              0,
+              595.4400024414062,
+              842.3999633789062
+            ],
+            "page_width_pt": 595.4400024414062,
+            "page_height_pt": 842.3999633789062,
+            "coordinate_unit": "PDF_PT"
+          }
+        ]
+      },
+      "transcription": "已过；表7.4.3逐项转录并绑定PDF43整页图像及规范文件摘要，随报告保留独立来源记录。"
+    }
+  ]
+}

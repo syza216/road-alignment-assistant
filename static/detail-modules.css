@@ -1,0 +1,19 @@
+.detail-module-option{display:flex!important;gap:12px;align-items:flex-start;padding:12px;border:1px solid #d9e2e3;border-radius:8px;margin:8px 0;background:#f8fbfa}
+.detail-module-option input{width:auto!important;margin-top:4px;flex:none}
+.detail-module-option small{display:block;font-weight:400;line-height:1.65;margin-top:4px;color:#4f6566}
+#detail-settings{margin:18px 0;padding:14px 16px;border:1px solid #c8d8d3;border-radius:8px}
+#detail-settings>summary{font-weight:700;cursor:pointer}
+#detail-editor{margin-top:16px;padding-top:14px;border-top:1px solid #d9e2e3}
+#detail-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
+#detail-fields input,#detail-fields select{max-width:100%;width:100%;box-sizing:border-box}
+#detail-item{max-width:100%;width:100%}
+.detail-results{margin:28px 0;padding-top:20px;border-top:2px solid #c8d8d3;min-width:0}
+.detail-results .scroll{overflow-x:auto;margin-top:14px}
+.detail-results table{width:100%;border-collapse:collapse;table-layout:fixed}
+.detail-results th,.detail-results td{padding:12px;text-align:left;vertical-align:top;border:1px solid #d9e2e3;overflow-wrap:anywhere;line-height:1.65}
+.detail-results th{background:#edf4f1}
+.detail-results small{color:#4f6566}
+.detail-results p{margin:8px 0}
+.detail-comparison-table th:nth-child(1){width:15%}.detail-comparison-table th:nth-child(2){width:18%}.detail-comparison-table th:nth-child(3){width:19%}.detail-comparison-table th:nth-child(4){width:29%}.detail-comparison-table th:nth-child(5){width:19%}
+.detail-comparison-table td>strong{display:block;font-size:17px;color:#213444;margin:0 0 10px}.detail-comparison-table details{margin:10px 0 0}.detail-comparison-table td>p:empty{display:none}
+.spiral-length-check{margin:20px 0 26px;padding:16px;background:#f5fafc;border:1px solid #cbdfe8;border-radius:6px}.spiral-length-check h3{margin:0 0 10px;font-size:18px}.spiral-length-bars{display:flex;height:18px;margin:12px 0 6px;background:#e1e9ed;border-radius:3px;overflow:hidden}.spiral-segment{display:block;flex:none;background:#367ca0;border-right:2px solid white;box-sizing:border-box}.spiral-segment.segment-1{background:#c59a51}.spiral-segment.segment-2{background:#5b9bb6;border:0}.spiral-length-values{font-size:12px}

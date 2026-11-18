@@ -1,4 +1,18 @@
 /* Shared tool navigation and readable progressive disclosure. */
+.app-version{color:#687b83;font-size:12px;white-space:nowrap}
+.workspace-tabs{display:flex;align-items:center;gap:8px;margin:0 0 24px;padding:10px 0;border-bottom:1px solid #cbd9df}
+.workspace-tabs>span{font-size:12px;color:#607780;margin-right:18px}
+.workspace-tabs>a{padding:10px 18px;border-radius:5px;font-size:14px;color:#3e5966;text-decoration:none}
+.workspace-tabs>a[aria-current=page]{background:#e0edf2;color:#075c7a;font-weight:700;box-shadow:inset 0 -2px #167b9e}
+.workspace-tabs>a:hover{background:#edf3f5}.workspace-tabs>a[aria-disabled=true]{color:#8b969a;cursor:default}
+.standards-register #corpus-panel{display:none}
+.standards-chunks .document-overview,.standards-chunks .page-controls,.standards-chunks .evidence-layout,.standards-chunks .mapping-panel,.standards-chunks .correction-panel{display:none}
+.standards-chunks .document-content>.document-overview{display:none}
+.standards-chunks #workspace>details:not(#corpus-panel){display:none}
+.standards-chunks #corpus-panel{margin-top:0}
+.standards-chunks #corpus-panel>summary{display:none}
+.capability-panel>details{margin-top:20px;border-top:1px solid #dbe4e8;padding-top:16px}
+.capability-panel>details>summary{cursor:pointer;font-size:14px;color:#416675}
 .tool-header{gap:24px;overflow:visible;position:relative;z-index:10}
 /* Dropdowns extend below the header; this navigation must not be a scroll container. */
 .tool-header .tool-nav{min-width:0;overflow:visible;flex-wrap:wrap;gap:5px;align-items:center}

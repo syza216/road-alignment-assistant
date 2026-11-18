@@ -8,6 +8,7 @@ import subprocess
 import sys
 
 from fastapi import HTTPException, Request
+from app_ui import render_page
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from starlette.concurrency import run_in_threadpool
@@ -126,8 +127,8 @@ def install_document_routes(app, store=STORE):
     corpus = CorpusStore(store)
     chunks = ChunkStore(store)
     @app.get('/documents')
-    def page():
-        return FileResponse(SOURCE / 'static/documents.html')
+    def page(tab: Literal['register','chunks','search']='register'):
+        return render_page('knowledge.html' if tab=='search' else 'documents.html')
 
     @app.get('/api/documents')
     def documents():
@@ -203,6 +204,24 @@ def install_document_routes(app, store=STORE):
     @app.get('/api/documents/{document_id}/corpus')
     def selected_corpus(document_id: str):
         return act(lambda: {'corpus': corpus.load(document_id), 'cloud_calls': 0})
+
+    @app.get('/api/documents/{document_id}/check-index')
+    def check_index(document_id: str):
+        from rule_store import STORE as rules
+        from document_check_index import build_index
+
+        document = act(lambda: store.get(document_id))
+        try:
+            snapshot = rules.snapshot()
+        except (KeyError, ValueError, OSError):
+            return {'entries': []}
+        if snapshot['document_id'] != document_id or not document['source_intact']:
+            return {'entries': []}
+        try:
+            bundle = rules.bundle()
+        except (KeyError, ValueError, OSError):
+            bundle = {'rules': []}
+        return {'entries': build_index(document['page_count'], snapshot, bundle)}
 
     @app.get('/api/documents/{document_id}/corpus/export')
     def export_corpus(document_id: str):

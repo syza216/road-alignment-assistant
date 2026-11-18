@@ -107,6 +107,7 @@ class ProjectStore:
                 continue
             report = json.loads(row.pop('report_json'))
             self._verify_report(report)
+            row['detail_catalog_sha256'] = report.get('detail_checks', {}).get('catalog_sha256')
             row['_group_key'] = digest([row['title'], row['description'], report_key(report)])
             rows.append(row)
         return rows

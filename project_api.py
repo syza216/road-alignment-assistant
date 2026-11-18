@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, JSONResponse
+from app_ui import render_page, APP_VERSION
 from pydantic import Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
@@ -25,6 +26,9 @@ from rule_store import STORE as RULES
 from rule_check import check_design
 from audit_service import audit, seal
 from course_assessment import assess
+from detail_checks import catalog as detail_catalog, validate_settings, render_details
+from detail_schema import DetailSettings
+from design_schema import normalize_design
 from project_assistant import ANSWERS, answer_report, provider as ai_provider, panel_html
 
 STORE = ProjectStore(RUNTIME / 'projects')
@@ -69,6 +73,7 @@ class ConditionsUpdate(ExpectedRevision):
     mode: Literal['SIMULATION', 'ACTUAL']
     conditions: DesignConditions
     evidence_note: str = Field(default='', max_length=1200)
+    detail_settings: DetailSettings | None = None
 
 
 class ProjectQuestion(StrictModel):
@@ -120,10 +125,12 @@ def project_status(project, store):
         original_ok=not library['summary']['stale']
     except (OSError, ValueError, KeyError):
         catalog_hash, original_ok = None, False
+    detail_hash = detail_catalog()['sha256']
     for check in project['checks']:
         check['current'] = (check['revision'] == project['head_revision']
                             and check['content_sha256'] == project['current']['content_sha256']
-                            and check['catalog_sha256'] == catalog_hash and original_ok)
+                            and check['catalog_sha256'] == catalog_hash and original_ok
+                            and check.get('detail_catalog_sha256') == detail_hash)
     project['latest_check_state'] = ('NONE' if not project['checks'] else
                                      'CURRENT' if project['checks'][0]['current'] else 'STALE')
     project['rule_notice'] = '规则值绑定规范原表；只有当前版本已复核、已激活且设计条件充分时，才生成范围内单项结论。'
@@ -145,47 +152,41 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
     return seal(report)
 
 
-def shared_condition_reasons(results):
-    """Group repeated project-wide explanations for display, never row defects.
-
-    Unit, object, rule and applicability problems remain inline even when their
-    wording repeats. Each shared explanation is linked only by affected rows.
-    """
-    from rule_check import FACT_NAMES
-    eligible = {name + '的来源未填写，请补充设计说明或填写依据。' for name in FACT_NAMES.values()}
-    eligible.update({'当前使用模拟条件；实际项目请按设计说明填写条件后重新检查。',
-                     '设计速度未填写，无法选择规范表格列。'})
-    counts = {}
-    for row in results:
-        for reason in dict.fromkeys(row['reasons']):
-            if reason in eligible: counts[reason] = counts.get(reason, 0) + 1
-    return {reason: {'number': i + 1, 'count': count}
-            for i, (reason, count) in enumerate((r, n) for r, n in counts.items() if n > 1)}
-
-
-def shared_conditions_html(shared):
-    if not shared: return ''
-    rows = ''.join('<li id="shared-condition-' + str(item['number']) + '"><strong>说明 '
-                   + str(item['number']) + ' · 影响 ' + str(item['count']) + ' 项：</strong>'
-                   + escape(reason) + '</li>' for reason, item in shared.items())
-    return ('<aside id="shared-conditions" class="shared-conditions"><h3>多项共用的条件说明</h3><ol>'
-            + rows + '</ol><p>各参数行标明适用的说明编号。补齐这些条件后重新检查；单项问题仍列在对应参数下。</p></aside>')
+def required_actions_html(actions, project_id):
+    if not actions:
+        return ''
+    rows = ''
+    for index, action in enumerate(actions, 1):
+        url = '/projects?project=' + project_id
+        if action['item_id']:
+            from urllib.parse import urlencode
+            url += '&' + urlencode({'detail_item': action['item_id']})
+        url += '#' + action['target']
+        rows += ('<li id="shared-condition-' + str(index) + '"><div><strong>'
+                 + escape(action['reason']) + '</strong><small>影响 ' + str(action['count'])
+                 + ' 项</small></div><a class="button secondary" href="' + escape(url, quote=True)
+                 + '">' + escape(action['label']) + ' →</a></li>')
+    return ('<aside id="common-pending" class="check-blockers"><h3>这次检查还需要补充</h3>'
+            '<p>下面列出具体缺项。其他已完成的比较照常显示。</p><ul>' + rows + '</ul></aside>')
 
 
 def render_project_report(report, state, interactive=True):
     course = assess(report)
-    shared = shared_condition_reasons(course['results'])
-    headline = '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
+    shared = {action['reason']: {'number': i + 1, 'count': action['count']}
+              for i, action in enumerate(course['required_actions'])}
+    headline = '' if state else ('<p class="notice report-snapshot-notice"><strong>历史报告</strong>：本页按生成时的数据和规则展示。'
+                                '新增细则请返回项目，启用所需模块后重新检查。</p>')
+    headline += '<h2>参数检查结果</h2><div class="assessment-counts">' + ''.join(
         '<span class="result-badge ' + x['tone'] + '">' + escape(x['label']) + ' ' + str(x['count']) + ' 项</span>'
         for x in course['summary_items']) + '</div><p>' + escape(course['notice']) + '</p>'
     headline += '<p class="notice">' + escape(course['condition_notice']) + '</p>'
     headline += '<details><summary>结果含义</summary><ul>' + ''.join('<li>' + escape(x) + '</li>' for x in course['legend']) + '</ul></details>'
-    headline += shared_conditions_html(shared)
+    headline += required_actions_html(course['required_actions'], report['project_id'])
     headline += '<div class="scroll"><table class="assessment-table"><thead><tr><th>指标 / 对象</th><th>输入值</th><th>规范值</th><th>结果与原因</th><th>规范依据</th></tr></thead><tbody>'
     raw_rows = {r['id']: r for r in report['results']}
     for row in sorted(course['results'], key=lambda r: r['status'] == 'MEETS_REQUIREMENT'):
         raw = raw_rows[row['id']]
-        source = raw.get('source')
+        source = row.get('source') or raw.get('source')
         source_html = '<a href="/documents?document='+escape(source['document_id'],quote=True)+'&amp;page='+str(source['pdf_page'])+'">'+escape(row['basis_text'])+'</a>' if source else escape(row['basis_text'])
         explanation = '<p>' + escape(row['explanation']) + '</p>'
         local_reasons = [reason for reason in row['reasons'] if reason not in shared]
@@ -201,39 +202,24 @@ def render_project_report(report, state, interactive=True):
         if row['status'] == 'MEETS_REQUIREMENT':
             explanation = '<details><summary>查看比较过程</summary>' + explanation + '</details>'
         trace = '<details><summary>定位与原始标注</summary><p>' + escape(row['location']) + '</p><p>' + escape(row['annotation']) + '</p><p>' + escape('；'.join(row['assumptions'])) + '</p></details>'
+        if interactive and raw.get('design_source', {}).get('kind') == 'CAD':
+            trace = '<button type="button" class="drawing-locate" data-locate-item="' + escape(row['id'], quote=True) + '">在原图中查看</button>' + trace
         source_html += ('<details class="source-note"><summary>表注与适用说明</summary><p>' + escape(row['source_note']) + '</p></details>') if row['source_note'] and row['status'] != 'MEETS_REQUIREMENT' else ''
-        headline += '<tr data-result-status="'+row['status']+'"><td>' + escape(raw['title']) + '<small><br>' + escape(row['id']) + '</small>' + trace + '</td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
+        headline += '<tr data-result-status="'+row['status']+'"><td>' + escape(row.get('display_title',raw['title'])) + '<small><br>' + escape(row['id']) + '</small>' + trace + '</td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
     headline += '</tbody></table></div>'
+    detail_html = render_details(report.get('detail_checks'), report['results'], show_locator=interactive)
+    if detail_html:
+        headline += '<details open><summary>本次细则检查</summary>' + detail_html + '</details>'
     # Keep the report frame, and present one result table. Full audit facts remain
     # in the immutable JSON export rather than duplicated legacy workflow prose.
     mode = '模拟条件' if report['mode'] == 'SIMULATION' else '实际数据 · 条件来源见记录'
     html = report_document('参数检查报告',headline,back='/projects?project='+report['project_id'],
         notice=mode+' · 参数检查',identity=report['id'][:12],created=report.get('created_at',''))
+    html = html.replace('</style>', (SOURCE / 'static/detail-modules.css').read_text(encoding='utf-8') + '</style>', 1)
     html = html.replace('</style>', (SOURCE / 'static/assessment.css').read_text(encoding='utf-8') + '</style>', 1)
-    text = '数据版本 v' + str(report['data_revision']) + ' · ' + ('与当前项目一致' if state else '历史快照：当前数据或规则已变化，需重新检查')
-    extra = '<details><summary>版本与来源追踪</summary><p class="notice">' + escape(text) + '</p>'
-    if report.get('engine_version'):
-        extra += '<p>计算引擎：'+escape(report['engine_version'])+' · 十进制比较，无隐式容差。报告摘要：'+escape(report['report_sha256'])+'</p>'
-        extra += '<details><summary>逐项条件与精确差值</summary><pre>'+escape(json.dumps([
-            {'id':r['id'],'applicability':r.get('applicability'), 'comparison':r.get('reference_comparison'),
-             'evidence_ids':r.get('evidence_ids')} for r in report['results']],ensure_ascii=False,indent=2))+'</pre></details>'
-    extra += '<details><summary>数据来源与单位换算</summary><div class="scroll"><table><tr><th>对象</th><th>原值</th><th>标准值</th><th>来源</th></tr>'
-    for row in report['normalized_measurements']:
-        source = row['source']
-        ref = source['role_basis']['evidence_ref'] or ''
-        extra += '<tr><td>' + escape(row['id']) + '</td><td>' + escape(str(row['raw_value']) + ' ' + row['raw_unit']) + '</td><td>' + escape(str(row['value']) + ' ' + row['unit']) + '</td><td>' + escape(source['kind'] + ' / ' + source['file_name']) + '<br><small>' + escape(ref) + '</small></td></tr>'
-    extra += '</table></div><pre>' + escape(json.dumps(report['input']['provenance'], ensure_ascii=False, indent=2)) + '</pre></details>'
-    if report.get('rule_snapshot'):
-        extra+='<h2>本次规则与来源快照</h2><div class="scroll"><table><tr><th>规则</th><th>版本 / 状态</th><th>内容摘要</th></tr>'
-        for rule in report['rule_snapshot']:
-            if not any(r.get('rule_binding', {}).get('rule_id') == rule['rule_id'] for r in report['results'] if r.get('rule_binding')):
-                continue
-            extra+='<tr><td>'+escape(rule['body']['title'])+'</td><td>v'+str(rule['version'])+' / '+escape(rule['effective_state'])+(' / 已激活' if rule['active'] else ' / 未激活')+'</td><td>'+escape(rule['content_sha256'])+'</td></tr>'
-        extra+='</table></div><details><summary>逐项原表坐标与来源片段</summary><pre>'+escape(json.dumps([
-            {'id':r['id'],'binding':r.get('rule_binding')}
-            for r in report['results']],ensure_ascii=False,indent=2))+'</pre></details>'
+    extra = '<details><summary>本次采用的规范原文</summary>'
     if report.get('evidence_snapshot'):
-        extra+='<h2>本次引用原文快照</h2><p>以下文本随报告保存，离线也能阅读；查看PDF原页需要本机服务运行。</p>'
+        extra+='<p>下面的原文对应本次比较。结合表格中的输入值和规则值，说明判断过程。</p>'
         for parent in report['evidence_snapshot']:
             if parent['entry_id'] not in {e for r in report['results'] for e in (r.get('evidence_ids') or (r.get('rule_binding') or {}).get('source_entry_ids', []))}:
                 continue
@@ -241,15 +227,27 @@ def render_project_report(report, state, interactive=True):
             extra+='<details><summary>'+escape(parent['title']+' · '+locations)+'</summary><pre>'+escape(parent.get('curated_text',''))+'</pre></details>'
     html = html.replace('</style>', (SOURCE / 'static/project-ai.css').read_text(encoding='utf-8') + '</style>', 1)
     html = html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
-    # PDF/print retains complete normative notes while restoring the screen view.
-    print_notes = """<script>(()=>{let previous=null;
-window.addEventListener('beforeprint',()=>{if(previous)return;previous=[...document.querySelectorAll('details.source-note')].map(node=>[node,node.open]);for(const [node] of previous)node.open=true;});
-window.addEventListener('afterprint',()=>{for(const [node,opened] of previous||[])node.open=opened;previous=null;});
-})();</script>"""
-    return html.replace('</body>', print_notes + '</body>')
+    if interactive:
+        html = html.replace('</head>', '<link rel="stylesheet" href="/static/drawing-locator.css?v=' + APP_VERSION + '"></head>')
+        html = html.replace('</body>', '<script src="/static/drawing-locator.js?v=' + APP_VERSION + '" data-drawing-report="' + escape(report['id'], quote=True) + '"></script></body>')
+    return html
 
 
 def install_project_routes(app, store=STORE):
+    @app.get('/api/projects/reports/{report_id}/drawing')
+    def drawing_location(report_id: str, item: str):
+        from drawing_locator import locate
+        from urllib.parse import urlencode
+        def read():
+            _, target = locate(store.report(report_id), item)
+            return target | {'scene_url': '/api/projects/reports/' + report_id + '/drawing-scene?' + urlencode({'item': item})}
+        return safe_action(read)
+
+    @app.get('/api/projects/reports/{report_id}/drawing-scene')
+    def drawing_scene(report_id: str, item: str):
+        from drawing_locator import locate
+        return safe_action(lambda: locate(store.report(report_id), item)[0])
+
     @app.get('/api/projects/reports/{report_id}/assistant')
     def assistant_state(report_id: str):
         def read():
@@ -276,13 +274,13 @@ def install_project_routes(app, store=STORE):
     def report_view(report_id: str, download: bool = False):
         def read():
             report = store.report(report_id)
-            return {'report': report, 'assessment': assess(report), 'assistant_answers': ANSWERS.history(report_id)}
+            return {'report': report, 'assessment': assess(report), 'detail_html': render_details(report.get('detail_checks'), report['results']), 'assistant_answers': ANSWERS.history(report_id)}
         data = safe_action(read)
         return JSONResponse(data, headers={'Content-Disposition': 'attachment; filename="course-check-result.json"'}) if download else data
 
     @app.get('/projects')
     def page():
-        return FileResponse(SOURCE / 'static/projects.html')
+        return render_page('projects.html')
 
     @app.get('/api/projects')
     def list_projects(selected: str | None = None):
@@ -310,7 +308,7 @@ def install_project_routes(app, store=STORE):
 
     @app.get('/api/projects/schema')
     def schema():
-        return {'schema': DesignData.model_json_schema(), 'metrics': METRICS, 'csv_fields': list(CSV_FIELDS)}
+        return {'schema': DesignData.model_json_schema(), 'metrics': METRICS, 'csv_fields': list(CSV_FIELDS), 'detail_modules': detail_catalog()}
 
     @app.get('/api/projects/templates/{kind}')
     def template(kind: str):
@@ -382,6 +380,10 @@ def install_project_routes(app, store=STORE):
         def action():
             _, current = store.revision(project_id)
             normalized = change_conditions(current['design'], data.conditions.model_dump(), data.mode, data.evidence_note)
+            if data.detail_settings is not None:
+                settings = data.detail_settings.model_dump(exclude_unset=True)
+                validate_settings(settings)
+                normalized = normalize_design(normalized['design'] | {'detail_settings': settings})
             saved = store.save_revision(project_id, data.expected_revision, normalized,
                 {'format': 'CONDITIONS', 'evidence_note': data.evidence_note}, 'UPDATE_CONDITIONS')
             return project_status(store.get(project_id), store) | {'save': saved}

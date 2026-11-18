@@ -51,8 +51,8 @@ window.DocumentChunks=(()=>{
         $('chunk-stage').textContent=index.native?'已向量化 · '+index.native.shape[0]+' × '+index.native.dimensions+'维':'切片已就绪 · 尚未建立有效向量索引';
         if(index.native){const link=node('a','打开规范检索');link.href='/knowledge?document='+encodeURIComponent(id);$('chunk-stage').append(document.createTextNode(' · '),link);}
       }catch(_){if(token===sequence)$('chunk-stage').textContent='切片已就绪 · 检索状态暂不可用';}
-      $('chunk-export').href=base()+'/export';$('chunk-filter').value='';$('chunk-kind').value='';filter();
-    }catch(error){if(token===sequence){$('semantic-chunks').hidden=false;$('chunk-summary').textContent=error.message;$('chunk-stage').textContent='片段暂不可用';$('chunk-export').removeAttribute('href');}}
+      $('chunk-filter').value='';$('chunk-kind').value='';filter();
+    }catch(error){if(token===sequence){$('semantic-chunks').hidden=false;$('chunk-summary').textContent=error.message;$('chunk-stage').textContent='片段暂不可用';}}
   }
   $('chunk-kind').addEventListener('change',filter);$('chunk-filter').addEventListener('input',filter);$('chunk-select').addEventListener('change',show);
   $('chunk-pack-button').addEventListener('click',async()=>{

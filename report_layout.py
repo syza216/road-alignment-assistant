@@ -7,6 +7,6 @@ def document(title, content, back='/projects', notice='', identity='', created='
     e=lambda value:escape(str(value),quote=True)
     return ('<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'
         '<title>'+e(title)+'</title><style>'+STYLES+'</style></head><body><main>'
-        '<div class="toolbar screen"><a href="'+e(back)+'">← 返回工作台</a><button onclick="window.print()">打印 / 保存PDF</button></div>'
+        '<div class="toolbar screen"><a href="'+e(back)+'">← 返回设计检查</a><span>课程演示 · 检查结果</span></div>'
         '<h1>'+e(title)+'</h1><p class="meta">'+e(created)+' · '+e(identity)+'</p>'
         '<p class="notice">'+e(notice)+'</p>'+content+'</main></body></html>')

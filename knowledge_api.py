@@ -1,13 +1,14 @@
 """Read-only index status, bounded local queries and immutable run exports."""
 from fastapi import HTTPException,Request
-from fastapi.responses import FileResponse,JSONResponse
+from app_ui import redirect_page
+from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from typing import Literal
 from pydantic import BaseModel,ConfigDict,Field
 from document_api import STORE,act,model
 from knowledge_store import ChunkStore
 from rag_service import RetrievalService
-from runtime_paths import SOURCE,RUNTIME
+from runtime_paths import RUNTIME
 from reference_library import ReferenceChunks
 from issue_library import IssueChunks
 
@@ -23,7 +24,7 @@ def install_knowledge_routes(app):
     issues=RetrievalService(IssueChunks(STORE),root=RUNTIME/'knowledge/issues',reference=True)
     services={'CORE':service,'SUPPLEMENT':reference,'CASES':issues}
     @app.get('/knowledge')
-    def page():return FileResponse(SOURCE/'static/knowledge.html')
+    def page(request:Request):return redirect_page(request,'/documents',tab='search')
     @app.get('/api/knowledge/{document_id}/status')
     def status(document_id:str,scope:Literal['CORE','SUPPLEMENT','CASES']='CORE'):
         return act(lambda:services[scope].status(document_id))

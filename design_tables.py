@@ -140,6 +140,12 @@ def convert(root, cad):
         'provenance': {'conditions.design_speed_kmh': basis('FILE_DECLARED', pp.name + '：304计算车速=60；SHA256=' + pf['sha256']),
                        'conditions.length_unit': basis('FILE_DECLARED', hp.name + '：直曲表001!F3:L3；' + vp.name + '：纵坡竖曲线表001!C4:G4/L4')},
         'measurements': items}
+    from detail_checks import catalog
+    design['detail_settings'] = {'enabled':[m['id'] for m in catalog()['modules']], 'facts':{
+        c['id']+'.length':{'spiral_in_m':round(c['transition_in'],6), 'circular_length_m':round(c['circular'],6),
+            'spiral_out_m':round(c['transition_out'],6), 'circular_radius_m':c['radius'], 'basic_spiral_pair':True,
+            'evidence_note':f'直曲表001!M{c["row"]}:Q{c["row"]}；ZH/HY/YH/HZ桩号差'} for c in horizontal}}
+    design['detail_settings']['facts'].update({g['id']+'.spacing':{'grade_percent':g['grade'],'evidence_note':'纵坡竖曲线表001中同一坡段的纵坡与坡长'} for g in grades})
     normalized = normalize_design(design)
     def check(label, actual, reference, tolerance, detail=''):
         difference = abs(actual-reference)
