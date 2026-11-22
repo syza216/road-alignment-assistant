@@ -61,7 +61,7 @@
     bridge_grade:'设计速度、纵坡（%）、桥上/桥头引道、桥梁规模、混合交通情况、海拔、冰雪及特殊采用条件。',
     visual_vertical:'设计速度、凸形/凹形竖曲线类别及半径（m）。作为视觉优化建议，基础一般值与极限值仍分别检查。'
   };
-  function selectDetail(id){
+  function selectDetail(id,push=false){
     const entry=detailLibrary.find(r=>r.module.id===id);if(!entry)throw new Error('没有找到这项细则。');++sequence;
     const m=entry.module;$('rule-card').hidden=true;$('detail-rule-card').hidden=false;
     for(const b of document.querySelectorAll('.rule-sidebar .rule-item'))b.setAttribute('aria-pressed',String(b.dataset.module===id));
@@ -84,12 +84,12 @@
     const image=$('detail-source-image');image.hidden=!entry.document_id;
     for(const id of ['detail-source-page','detail-source-large'])$(id).hidden=!entry.document_id;
     if(entry.document_id){image.src=`/api/documents/${encodeURIComponent(entry.document_id)}/pages/${m.location.pdf_page}/image`;image.alt=`规范PDF第${m.location.pdf_page}页，印刷第${m.location.printed_page}页`;$('detail-source-page').href=`/documents?document=${encodeURIComponent(entry.document_id)}&page=${m.location.pdf_page}`;$('detail-source-large').href=image.src;}else image.removeAttribute('src');
-    const q=new URLSearchParams(location.search);q.delete('rule');q.delete('version');q.set('module',id);history.replaceState(null,'','/rules?'+q);message('');document.querySelector('.rule-sidebar .rule-item[aria-pressed="true"]')?.scrollIntoView({block:'center'});$('detail-rule-card').scrollIntoView({block:'start'});
+    const q=new URLSearchParams(location.search);q.delete('rule');q.delete('version');q.set('module',id);window.ToolNav.record('/rules?'+q+(push?'':location.hash),push);message('');document.querySelector('.rule-sidebar .rule-item[aria-pressed="true"]')?.scrollIntoView({block:'center'});$('detail-rule-card').scrollIntoView({block:'start'});
   }
   function detailNavigation(){
     for(const [prefix,group] of [['horizontal','平面细则'],['vertical','纵断面细则']]){
       const rows=detailLibrary.filter(r=>r.group===group),list=$(prefix+'-rule-list');list.replaceChildren();$(prefix+'-rule-count').textContent=rows.length+' 项';
-      for(const {module:m} of rows){const b=n('button',m.title,'rule-item');b.type='button';b.dataset.module=m.id;b.setAttribute('aria-pressed','false');b.append(n('small',`v${m.version} · ${m.review_record?.status||labels[m.review_state]||m.review_state}`));b.addEventListener('click',()=>operation(()=>selectDetail(m.id)));list.append(b);}
+      for(const {module:m} of rows){const b=n('button',m.title,'rule-item');b.type='button';b.dataset.module=m.id;b.setAttribute('aria-pressed','false');b.append(n('small',`v${m.version} · ${m.review_record?.status||labels[m.review_state]||m.review_state}`));b.addEventListener('click',()=>operation(()=>selectDetail(m.id,true)));list.append(b);}
     }
   }
   function render(){
@@ -105,9 +105,9 @@
     $('related-entries').replaceChildren();for(const p of parents.filter(p=>p.entry_id!==b.table_entry_id)){const d=n('details',undefined,'rule-related');d.append(n('summary',p.title),n('p',p.curated_text),sourceLink(p));$('related-entries').append(d);}
     $('rule-limits').replaceChildren(...b.limitations.map(v=>n('li',v)));$('cell-notice').textContent='浅蓝色单元格为本规则使用的行；点击上方位置可突出某一个数值。';controls();
   }
-  async function selectRule(id,version){const token=++sequence;message('正在读取规则及原表…');const v=version?'?version='+Number(version):'',d=await api('/api/rules/'+id+'/evidence'+v);if(token!==sequence)return;record=d.rule;parents=d.parents;for(const b of document.querySelectorAll('.rule-sidebar .rule-item'))b.setAttribute('aria-pressed',String(b.dataset.rule===id));render();history.replaceState(null,'',`/rules?rule=${encodeURIComponent(id)}&version=${record.version}`);message('');document.querySelector('.rule-sidebar .rule-item[aria-pressed="true"]')?.scrollIntoView({block:'center'});$('rule-card').scrollIntoView({block:'start'});}
-  async function reload(id,version,moduleId){const [base,details]=await Promise.all([api('/api/rules'),api('/api/rules/detail-modules')]);library=base;detailLibrary=details.modules;detailNavigation();const s=library.summary;$('library-summary').textContent=`${s.rules} 类基础规则 · ${s.thresholds} 个基础阈值 · ${detailLibrary.length} 类细则`;$('rule-list').replaceChildren();for(const r of library.rules){const b=n('button',r.body.title,'rule-item');b.type='button';b.dataset.rule=r.rule_id;b.append(n('small',`v${r.version} · ${labels[r.effective_state]}${r.active?' · 已激活':''}`));b.addEventListener('click',()=>operation(()=>selectRule(r.rule_id)));$('rule-list').append(b);}if(moduleId){selectDetail(moduleId);return;}if(!library.rules.length){$('rule-card').hidden=true;message('尚无基础规则。导入并整理规范后，可建立检查规则。');return;}await selectRule(id&&library.rules.some(r=>r.rule_id===id)?id:library.rules[0].rule_id,version);}
+  async function selectRule(id,version,push=false){const token=++sequence;message('正在读取规则及原表…');const v=version?'?version='+Number(version):'',d=await api('/api/rules/'+id+'/evidence'+v);if(token!==sequence)return;record=d.rule;parents=d.parents;for(const b of document.querySelectorAll('.rule-sidebar .rule-item'))b.setAttribute('aria-pressed',String(b.dataset.rule===id));render();window.ToolNav.record('/rules?rule='+encodeURIComponent(id)+'&version='+record.version+(push?'':location.hash),push);message('');document.querySelector('.rule-sidebar .rule-item[aria-pressed="true"]')?.scrollIntoView({block:'center'});$('rule-card').scrollIntoView({block:'start'});}
+  async function reload(id,version,moduleId){const [base,details]=await Promise.all([api('/api/rules'),api('/api/rules/detail-modules')]);library=base;detailLibrary=details.modules;detailNavigation();const s=library.summary;$('library-summary').textContent=`${s.rules} 类基础规则 · ${s.thresholds} 个基础阈值 · ${detailLibrary.length} 类细则`;$('rule-list').replaceChildren();for(const r of library.rules){const b=n('button',r.body.title,'rule-item');b.type='button';b.dataset.rule=r.rule_id;b.append(n('small',`v${r.version} · ${labels[r.effective_state]}${r.active?' · 已激活':''}`));b.addEventListener('click',()=>operation(()=>selectRule(r.rule_id,null,true)));$('rule-list').append(b);}if(moduleId){selectDetail(moduleId);return;}if(!library.rules.length){$('rule-card').hidden=true;message('尚无基础规则。导入并整理规范后，可建立检查规则。');return;}await selectRule(id&&library.rules.some(r=>r.rule_id===id)?id:library.rules[0].rule_id,version);}
   async function init(){if(location.hash==='#section-scope'){for(const id of ['check-scope','section-scope'])$(id).open=true;}
-  const q=new URLSearchParams(location.search);await reload(q.get('rule'),q.get('version'),q.get('module'));controls();}
-  init().catch(e=>message(e.message,true));
+  const q=new URLSearchParams(location.search);await reload(q.get('rule'),q.get('version'),q.get('module'));controls();if(location.hash==='#section-scope')$('section-scope')?.scrollIntoView();}
+  window.addEventListener('popstate',()=>init().catch(e=>message(e.message,true)));init().catch(e=>message(e.message,true));
 })();

@@ -9,11 +9,12 @@ from uuid import uuid4
 
 from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response, JSONResponse
-from app_ui import render_page, APP_VERSION
+from app_ui import render_page, report_navigation, APP_VERSION
 from pydantic import Field, ValidationError
 from starlette.concurrency import run_in_threadpool
 
 from runtime_paths import RUNTIME, SOURCE, REPORTS
+from cad_import import bend_result_labels
 from design_schema import StrictModel, DesignData, DesignConditions, METRICS
 from design_import import (import_json, import_csv, preview_csv, csv_template, CSV_FIELDS,
                            adapt_drawing, change_conditions, filename, export_csv)
@@ -29,7 +30,7 @@ from course_assessment import assess
 from detail_checks import catalog as detail_catalog, validate_settings, render_details
 from detail_schema import DetailSettings
 from design_schema import normalize_design
-from project_assistant import ANSWERS, answer_report, provider as ai_provider, panel_html
+from project_assistant import ANSWERS, answer_for_display, answer_report, provider as ai_provider, panel_html
 
 STORE = ProjectStore(RUNTIME / 'projects')
 MAX_FILE = 256 * 1024
@@ -80,6 +81,7 @@ class ProjectQuestion(StrictModel):
     kind: Literal['OVERVIEW', 'QUESTION'] = 'QUESTION'
     question: str = Field(default='', max_length=300)
     item_id: str | None = Field(default=None, max_length=160)
+    module_id: str | None = Field(default=None, min_length=1, max_length=80)
     expected_report_sha256: str = Field(pattern=r'^[0-9a-f]{64}$')
 
 
@@ -152,7 +154,7 @@ def checked_report(normalized, project_id, revision, rule_store=RULES):
     return seal(report)
 
 
-def required_actions_html(actions, project_id):
+def required_actions_html(actions, project_id, object_labels):
     if not actions:
         return ''
     rows = ''
@@ -162,15 +164,18 @@ def required_actions_html(actions, project_id):
             from urllib.parse import urlencode
             url += '&' + urlencode({'detail_item': action['item_id']})
         url += '#' + action['target']
+        object_note = ' · ' + escape(object_labels[action['item_id']]) if action['item_id'] in object_labels else ''
         rows += ('<li id="shared-condition-' + str(index) + '"><div><strong>'
                  + escape(action['reason']) + '</strong><small>影响 ' + str(action['count'])
-                 + ' 项</small></div><a class="button secondary" href="' + escape(url, quote=True)
+                 + ' 项' + object_note + '</small></div><a class="button secondary" href="' + escape(url, quote=True)
                  + '">' + escape(action['label']) + ' →</a></li>')
     return ('<aside id="common-pending" class="check-blockers"><h3>这次检查还需要补充</h3>'
             '<p>下面列出具体缺项。其他已完成的比较照常显示。</p><ul>' + rows + '</ul></aside>')
 
 
-def render_project_report(report, state, interactive=True):
+def render_project_report(report, state, interactive=True, object_labels=None, export_base='http://127.0.0.1:9630'):
+    if object_labels is None:
+        object_labels = bend_result_labels(report['input'])
     course = assess(report)
     shared = {action['reason']: {'number': i + 1, 'count': action['count']}
               for i, action in enumerate(course['required_actions'])}
@@ -181,7 +186,7 @@ def render_project_report(report, state, interactive=True):
         for x in course['summary_items']) + '</div><p>' + escape(course['notice']) + '</p>'
     headline += '<p class="notice">' + escape(course['condition_notice']) + '</p>'
     headline += '<details><summary>结果含义</summary><ul>' + ''.join('<li>' + escape(x) + '</li>' for x in course['legend']) + '</ul></details>'
-    headline += required_actions_html(course['required_actions'], report['project_id'])
+    headline += required_actions_html(course['required_actions'], report['project_id'], object_labels)
     headline += '<div class="scroll"><table class="assessment-table"><thead><tr><th>指标 / 对象</th><th>输入值</th><th>规范值</th><th>结果与原因</th><th>规范依据</th></tr></thead><tbody>'
     raw_rows = {r['id']: r for r in report['results']}
     for row in sorted(course['results'], key=lambda r: r['status'] == 'MEETS_REQUIREMENT'):
@@ -201,19 +206,22 @@ def render_project_report(report, state, interactive=True):
             explanation += '<p class="result-advice">' + escape(row['advice']) + '</p>'
         if row['status'] == 'MEETS_REQUIREMENT':
             explanation = '<details><summary>查看比较过程</summary>' + explanation + '</details>'
+        if interactive:
+            explanation += '<button type="button" class="ai-row-question" data-ai-item="' + escape(row['id'], quote=True) + '">问 AI 这一项</button>'
         trace = '<details><summary>定位与原始标注</summary><p>' + escape(row['location']) + '</p><p>' + escape(row['annotation']) + '</p><p>' + escape('；'.join(row['assumptions'])) + '</p></details>'
         if interactive and raw.get('design_source', {}).get('kind') == 'CAD':
             trace = '<button type="button" class="drawing-locate" data-locate-item="' + escape(row['id'], quote=True) + '">在原图中查看</button>' + trace
         source_html += ('<details class="source-note"><summary>表注与适用说明</summary><p>' + escape(row['source_note']) + '</p></details>') if row['source_note'] and row['status'] != 'MEETS_REQUIREMENT' else ''
-        headline += '<tr data-result-status="'+row['status']+'"><td>' + escape(row.get('display_title',raw['title'])) + '<small><br>' + escape(row['id']) + '</small>' + trace + '</td><td>' + escape(str(raw['input_value']) + ' ' + raw['input_unit']) + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
+        design_value = row.get('design_value_text') or str(raw['input_value']) + ' ' + raw['input_unit']
+        headline += '<tr data-result-status="'+row['status']+'"><td><strong>' + escape(object_labels.get(row['id'],row['id'])) + '</strong><br>' + escape(row.get('display_title',raw['title'])) + trace + '</td><td>' + escape(design_value).replace('\n','<br>') + '</td><td>' + escape(row['threshold_text']) + '</td><td><span class="result-badge '+row['tone']+'">' + escape(row['label']) + '</span>' + explanation + '</td><td>' + source_html + '</td></tr>'
     headline += '</tbody></table></div>'
-    detail_html = render_details(report.get('detail_checks'), report['results'], show_locator=interactive)
+    detail_html = render_details(report.get('detail_checks'), report['results'], show_locator=interactive, object_labels=object_labels)
     if detail_html:
         headline += '<details open><summary>本次细则检查</summary>' + detail_html + '</details>'
     # Keep the report frame, and present one result table. Full audit facts remain
     # in the immutable JSON export rather than duplicated legacy workflow prose.
     mode = '模拟条件' if report['mode'] == 'SIMULATION' else '实际数据 · 条件来源见记录'
-    html = report_document('参数检查报告',headline,back='/projects?project='+report['project_id'],
+    html = report_document('参数检查报告',headline,back='/projects?project='+report['project_id']+'#check-section',
         notice=mode+' · 参数检查',identity=report['id'][:12],created=report.get('created_at',''))
     html = html.replace('</style>', (SOURCE / 'static/detail-modules.css').read_text(encoding='utf-8') + '</style>', 1)
     html = html.replace('</style>', (SOURCE / 'static/assessment.css').read_text(encoding='utf-8') + '</style>', 1)
@@ -226,11 +234,11 @@ def render_project_report(report, state, interactive=True):
             locations=' / '.join('PDF '+str(l['pdf_page'])+'，印刷页 '+str(l['printed_page']) for l in parent['source_locations'])
             extra+='<details><summary>'+escape(parent['title']+' · '+locations)+'</summary><pre>'+escape(parent.get('curated_text',''))+'</pre></details>'
     html = html.replace('</style>', (SOURCE / 'static/project-ai.css').read_text(encoding='utf-8') + '</style>', 1)
-    html = html.replace('</main>', panel_html(report['id'], interactive) + extra + '</details></main>')
+    html = html.replace('</main>', panel_html(report['id'], interactive, object_labels) + extra + '</details></main>')
     if interactive:
         html = html.replace('</head>', '<link rel="stylesheet" href="/static/drawing-locator.css?v=' + APP_VERSION + '"></head>')
         html = html.replace('</body>', '<script src="/static/drawing-locator.js?v=' + APP_VERSION + '" data-drawing-report="' + escape(report['id'], quote=True) + '"></script></body>')
-    return html
+    return report_navigation(html, interactive=interactive, export_base=export_base, project_id=report['project_id'])
 
 
 def install_project_routes(app, store=STORE):
@@ -239,8 +247,10 @@ def install_project_routes(app, store=STORE):
         from drawing_locator import locate
         from urllib.parse import urlencode
         def read():
-            _, target = locate(store.report(report_id), item)
-            return target | {'scene_url': '/api/projects/reports/' + report_id + '/drawing-scene?' + urlencode({'item': item})}
+            report = store.report(report_id)
+            _, target = locate(report, item)
+            return target | {'object_label': store.report_labels(report).get(item, item),
+                             'scene_url': '/api/projects/reports/' + report_id + '/drawing-scene?' + urlencode({'item': item})}
         return safe_action(read)
 
     @app.get('/api/projects/reports/{report_id}/drawing-scene')
@@ -253,11 +263,12 @@ def install_project_routes(app, store=STORE):
         def read():
             report=store.report(report_id)
             p=project_status(store.get(report['project_id'],all_checks=True),store)
+            labels=store.report_labels(report)
             current=any(c['id']==report_id and c['current'] for c in p['checks'])
             return {'report_id':report_id,'report_sha256':report['report_sha256'],
                     'data_revision':report['data_revision'],'current':current,
-                    'items':[{'id':r['id'],'title':r['title']} for r in report['results']],
-                    'provider':ai_provider(),'answers':ANSWERS.history(report_id)}
+                    'items':[{'id':r['id'],'title':r['title'],'object_label':labels.get(r['id'],r['id'])} for r in report['results']],
+                    'provider':ai_provider(),'answers':[answer_for_display(a,labels) for a in ANSWERS.history(report_id)]}
         return safe_action(read)
 
     @app.post('/api/projects/reports/{report_id}/assistant')
@@ -267,14 +278,19 @@ def install_project_routes(app, store=STORE):
             report=store.report(report_id)
             if report['report_sha256']!=data.expected_report_sha256:
                 raise ProjectConflict('报告版本已变化，请刷新后提问。')
-            return answer_report(report,data.question,data.kind,data.item_id)
+            labels=store.report_labels(report)
+            answer=answer_report(report,data.question,data.kind,data.item_id,data.module_id,labels.get(data.item_id))
+            return answer_for_display(answer,labels)
         return await run_in_threadpool(lambda:safe_action(action))
 
     @app.get('/api/projects/reports/{report_id}/view')
     def report_view(report_id: str, download: bool = False):
         def read():
             report = store.report(report_id)
-            return {'report': report, 'assessment': assess(report), 'detail_html': render_details(report.get('detail_checks'), report['results']), 'assistant_answers': ANSWERS.history(report_id)}
+            labels = store.report_labels(report)
+            return {'report': report, 'assessment': assess(report) | {'object_labels': labels},
+                    'detail_html': render_details(report.get('detail_checks'), report['results'], object_labels=labels),
+                    'assistant_answers': [answer_for_display(a, labels) for a in ANSWERS.history(report_id)]}
         data = safe_action(read)
         return JSONResponse(data, headers={'Content-Disposition': 'attachment; filename="course-check-result.json"'}) if download else data
 
@@ -413,13 +429,14 @@ def install_project_routes(app, store=STORE):
         return safe_action(action)
 
     @app.get('/api/projects/reports/{report_id}')
-    def report_html(report_id: str, download: bool = False):
+    def report_html(report_id: str, request: Request, download: bool = False):
         def action():
             report = store.report(report_id)
             p = project_status(store.get(report['project_id'], all_checks=True), store)
             valid = next(c['current'] for c in p['checks'] if c['id'] == report_id)
             headers = {'Content-Disposition': 'attachment; filename="project-check.html"'} if download else {}
-            return HTMLResponse(render_project_report(report, valid, interactive=not download), headers=headers)
+            return HTMLResponse(render_project_report(report, valid, interactive=not download,
+                                                      object_labels=store.report_labels(report), export_base=request.base_url), headers=headers)
         return safe_action(action)
 
     @app.get('/api/projects/reports/{report_id}/data')

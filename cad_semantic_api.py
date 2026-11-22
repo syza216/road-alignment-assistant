@@ -8,7 +8,7 @@ from typing import Literal
 
 from fastapi import Request
 from fastapi.responses import JSONResponse, Response, HTMLResponse
-from app_ui import redirect_page
+from app_ui import redirect_page, report_navigation
 from pydantic import Field
 from starlette.concurrency import run_in_threadpool
 
@@ -119,12 +119,12 @@ def install_semantic_routes(app,store=STORE,projects=None):
         return await run_in_threadpool(lambda:act(action))
 
     @app.get('/api/cad/drawings/{drawing_id}/interpretations/{result_id}/export')
-    def export(drawing_id:str,result_id:str,format:Literal['json','csv','html']='json'):
+    def export(drawing_id:str,result_id:str,request:Request,format:Literal['json','csv','html']='json'):
         result=act(lambda:read(drawing_id,result_id))
         if format=='json':return JSONResponse(result,headers={'Content-Disposition':'attachment; filename="drawing-interpretation.json"'})
         if format=='html':
             body=['<!doctype html><meta charset="utf-8"><title>图纸自动提取报告</title><style>body{font:16px system-ui;max-width:1100px;margin:40px auto;padding:20px}td,th{padding:8px;border:1px solid #ccc}table{border-collapse:collapse}pre{white-space:pre-wrap;overflow-wrap:anywhere}</style>',
-                '<h1>图纸自动提取报告</h1><p>'+escape(result['filename'])+'</p><p>标注单位：'+escape(result['annotation_unit'])+'；原件SHA256：'+result['source_sha256']+'</p>',
+                f'<div class="toolbar"><a href="/cad?mode=annotations&amp;drawing={drawing_id}&amp;interpretation={result_id}">← 返回图纸读取</a></div><h1>图纸自动提取报告</h1><p>'+escape(result['filename'])+'</p><p>标注单位：'+escape(result['annotation_unit'])+'；原件SHA256：'+result['source_sha256']+'</p>',
                 '<p>本报告保留图纸标注与本次比较结果。</p>']
             def table(title,headers,rows,source_links=None):
                 body.append('<h2>'+title+'</h2><table><tr>'+''.join('<th>'+escape(h)+'</th>' for h in headers)+'</tr>')
@@ -147,7 +147,7 @@ def install_semantic_routes(app,store=STORE,projects=None):
                         +(f"（受限最小值 {r['minimum']:g} {r['unit']}）" if r['minimum'] is not None else ''),r['status'],
                         f"JTG D20—2017 {r['clause']}，PDF {r['pdf_page']} / 印刷 {r['printed_page']}",
                         ] for r in result['section_checks']],
-                      ['http://127.0.0.1:9630'+r['source_url'] for r in result['section_checks']])
+                      [r['source_url'] for r in result['section_checks']])
             if result.get('checks'):table('检查结果',['项目','实际值','对照值','结果'],[[c['label'],c['actual'],c['expected'],'通过' if c['status']=='PASS' else '发现差异'] for c in result['checks']])
             if result.get('earthwork'):
                 e=result['earthwork'];body.append('<h2>土方估算</h2><p>'+escape(e['method'])+'</p>')
@@ -155,7 +155,7 @@ def install_semantic_routes(app,store=STORE,projects=None):
             if result['issues']:body.append('<h2>读取问题</h2><ul>'+''.join('<li>'+escape(s)+'</li>' for s in result['issues'])+'</ul>')
             body.append('<details><summary>完整来源记录与计算明细</summary><pre>'+escape(json.dumps(result,ensure_ascii=False,indent=2))+'</pre></details>')
             headers={'Content-Disposition': 'attachment; filename="section-check.html"'} if result.get('section_checks') else None
-            return HTMLResponse(''.join(body),headers=headers)
+            return HTMLResponse(report_navigation(''.join(body),interactive=not headers,export_base=request.base_url),headers=headers)
         out=io.StringIO();writer=csv.writer(out);writer.writerow(['类别','编号或桩号','参数','数值','单位','源对象'])
         for m in result['measurements']:writer.writerow(['纵断面',m['id'],m['metric'],m['value'],m['unit'],' / '.join(m['evidence'][0]['source_path'])])
         for s in result.get('sections',[]):

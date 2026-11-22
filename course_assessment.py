@@ -1,5 +1,6 @@
 """Readable diagnoses from frozen reports; original calculations remain unchanged."""
 from decimal import Decimal, InvalidOperation
+from detail_checks import detail_design_values, display_comparisons
 
 VERSION = 'course-use-2.5'
 NOTICE = '按本次设计条件逐项检查。每项列出规范值、差值、采用条件和原文出处。'
@@ -172,7 +173,7 @@ def selected_detail(report, row):
 
 
 def detail_diagnosis(detail):
-    comparisons = detail['comparisons']
+    comparisons = display_comparisons(detail)
     if detail['module_id'] == 'vertical_limits' and detail.get('selected_level'):
         comparisons = comparisons[1:2] if detail['selected_level'] == 'LIMIT' else comparisons[:1]
     mandatory = [c for c in comparisons if c.get('requirement') not in ('RECOMMENDATION','SCREENING')]
@@ -189,12 +190,16 @@ def detail_diagnosis(detail):
         elif detail.get('selected_level') != 'LIMIT' and not general['meets']:
             status = 'BELOW_GENERAL'
     source = detail['source']
+    spiral = detail['module_id'] == 'spiral_composition'
+    explanation = '；'.join(c['text'] for c in comparisons)
+    if not spiral:
+        explanation = (detail.get('explanation','') + ' ' + explanation).strip()
     return {'comparison_status':status, 'comparison_label':STATES[status][0] if status else '暂不能比较',
-        'explanation':detail.get('explanation','') + ' ' + '；'.join(c['text'] for c in comparisons),
+        'explanation':explanation,
         'threshold_text':'；'.join(c['name']+' '+c['operator']+' '+fmt(c['threshold'])+' '+c['unit'] for c in comparisons) or '缺少采用条件',
         'limits':[], 'basis_text':f'JTG D20—2017 {source["table"]}；PDF 第 {source["pdf_page"]} 页 / 印刷第 {source["printed_page"]} 页',
         'source_note':detail['conditions_notice'], 'advice':'按上面的差值和比较方向核对本项。',
-        'detail_module_id':detail['module_id'], 'display_title':detail['module_title'], 'source':source}
+        'detail_module_id':detail['module_id'], 'display_title':'两端回旋线参数比' if spiral else detail['module_title'], 'source':source}
 
 
 def assess(report):
@@ -252,6 +257,8 @@ def assess(report):
         detail = selected_detail(report, row)
         if detail:
             diagnosis = detail_diagnosis(detail)
+            diagnosis['design_value_text'] = '\n'.join(
+                name + '：' + value for name, value in detail_design_values(detail, row))
             # Detailed applicability replaces the basic branch's exclusions.
             reasons = list(detail['reasons'])
             blockers = ['CONDITIONS_UNCONFIRMED'] if detail['status'] == 'MISSING' else []

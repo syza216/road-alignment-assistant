@@ -1,5 +1,7 @@
 /* Shared tool navigation and readable progressive disclosure. */
 .app-version{color:#687b83;font-size:12px;white-space:nowrap}
+.page-return{display:inline-block;color:#075c7a;font-size:14px;font-weight:600;white-space:nowrap;text-decoration:underline;text-underline-offset:3px}
+@media print{#page-return{display:none}}
 .workspace-tabs{display:flex;align-items:center;gap:8px;margin:0 0 24px;padding:10px 0;border-bottom:1px solid #cbd9df}
 .workspace-tabs>span{font-size:12px;color:#607780;margin-right:18px}
 .workspace-tabs>a{padding:10px 18px;border-radius:5px;font-size:14px;color:#3e5966;text-decoration:none}

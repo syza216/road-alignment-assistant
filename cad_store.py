@@ -158,11 +158,20 @@ class CadStore:
         with self.connect() as db:
             db.execute('INSERT INTO analyses VALUES(?,?,?,?)',(result['id'],identity,fingerprint(result),result['created_at']));db.commit()
         return result
-    def analysis(self,identity):
+    def analysis(self,identity,*,workbench=False):
         with self.connect() as db:row=db.execute('SELECT * FROM analyses WHERE id=?',(valid_id(identity),)).fetchone()
         if not row:raise KeyError(identity)
         result=json.loads((self.root/'analyses'/(identity+'.json')).read_text(encoding='utf-8'));geometry=self.geometry(row['geometry_id'])
         if fingerprint(result)!=row['result_sha256'] or result['geometry_sha256']!=fingerprint(geometry):raise CadError('路线选择快照摘要变化。')
+        if workbench:
+            units = result['units']
+            old_default = (result['request']['unit_choice']=='FILE' and units['kind']=='UNKNOWN'
+                           and units['file_declaration']['insunits']==0
+                           and result['station_evidence']['meter_consistency_candidate'])
+            if old_default or ('curve_details' not in result and units['factor_to_m'] is not None):
+                # A read-only preview. Saving to a project first creates a new verified selection.
+                updated = analyze(geometry,self.inventory(result['drawing_id']),result['request'])
+                return result | updated | {'preview_only':True}
         return result
 
 STORE=CadStore()

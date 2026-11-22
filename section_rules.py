@@ -36,7 +36,7 @@ def section_url(page, reference):
 
 def rule_html():
     rows = ''.join(
-        f'<tr><th>{escape(title)}</th><td>{escape(scope)}</td><td><a href="{section_url(page, clause)}">'
+        f'<tr><th>{escape(title)}</th><td>{escape(scope)}</td><td><a target="_blank" rel="noopener" href="{section_url(page, clause)}">'
         f'{escape(clause)} · PDF {page} / 印刷 {page - 10}</a></td></tr>'
         for title, clause, page, scope in RULES
     )

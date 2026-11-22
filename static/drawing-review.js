@@ -7,8 +7,8 @@ function fmt(v){return typeof v==='number'?Number(v.toFixed(4)).toLocaleString('
 async function api(path,data){const r=await fetch(path,data===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});const a=await r.json();if(!r.ok)throw Error(typeof a.detail==='string'?a.detail:'处理失败，请检查输入。');return a;}
 function guidance(){
  const flow=window.CadFlow;if(!flow)return;
- const geometry=()=>location.assign($('geometry-link').href),settings=()=>flow.focus('kind');
- if(!drawing){flow.set({step:2,title:'先选择一张图纸',detail:'从开始检查上传DWG或DXF，读取结果会显示在这里。',label:'返回开始检查 →',action:()=>location.assign('/start')});return;}
+ const geometry=()=>window.ToolNav.openTab($('geometry-link').href),settings=()=>flow.focus('kind');
+ if(!drawing){flow.set({step:2,title:'先选择一张图纸',detail:'从开始检查上传DWG或DXF，读取结果会显示在这里。',label:'返回开始检查 →',action:()=>window.ToolNav.openTab('/start')});return;}
  if(busy){flow.set({step:2,title:'正在处理本次图纸',detail:$('message').textContent||'读取完成后即可继续，无需重复上传。',label:'处理中，请稍候…',disabled:true});return;}
  if(error){flow.set({step:2,title:'这次读取没有完成',detail:error,label:'重试读取 →',action:()=>run(analyze),secondary:{label:'修改读取设置',action:settings}});return;}
  if(!result){flow.set({step:2,title:changed?'读取设置已修改':'准备读取图纸',detail:'按当前类型和标注单位重新读取，更新后再继续。',label:'按当前设置读取 →',action:()=>run(analyze),secondary:{label:'修改读取设置',action:settings}});return;}
@@ -25,13 +25,13 @@ function guidance(){
     detail:done?'结果列出图纸值、规范值和原文。':'选择本图的设计速度，核对普通断面的宽度和横坡。',
     label:done?'查看比较结果 →':'选择设计速度 →',action:()=>flow.focus(done?'section-results':'section-speed')});return;
  }
- flow.set({step:2,title:'横断面参数已读取',detail:'可查看每项读到的标注、单位和 CAD 对象。',label:'查看读取参数 →',action:()=>flow.focus('result'),secondary:{label:'开始下一份设计',action:()=>location.assign('/start')}});
+ flow.set({step:2,title:'横断面参数已读取',detail:'可查看每项读到的标注、单位和 CAD 对象。',label:'查看读取参数 →',action:()=>flow.focus('result'),secondary:{label:'开始下一份设计',action:()=>window.ToolNav.openTab('/start')}});
 }
 function controls(){for(const id of ['analyze','kind','unit','ordinary'])$(id).disabled=busy||!drawing;$('save').disabled=busy||!result?.measurements.length;$('section-check').disabled=busy||!$('section-speed').value;guidance();}
 async function run(fn){if(busy)return;busy=true;error='';controls();try{await fn();}catch(e){error=e.message;$('message').textContent=e.message;}finally{busy=false;controls();}}
 function table(title,headers,rows,refs,section=false){const parent=$('tables');parent.append(el('h2',title));const wrap=el('div');wrap.className='results';const t=el('table'),head=el('tr');headers.forEach(h=>head.append(el('th',h)));head.append(el('th','来源'));t.append(head);rows.forEach((row,i)=>{const tr=el('tr');row.forEach(v=>{
  const td=el('td');
- if(v?.source_url){const link=el('a',v.clause+' · PDF '+v.pdf_page+' / 印刷 '+v.printed_page);link.href=v.source_url;td.append(link);}
+ if(v?.source_url){const link=el('a',v.clause+' · PDF '+v.pdf_page+' / 印刷 '+v.printed_page);link.href=v.source_url;link.target='_blank';link.rel='noopener';td.append(link);}
  else td.textContent=fmt(v);
  tr.append(td);
  });const td=el('td'),d=el('details'),evidence=refs?.[i]||[];
@@ -44,7 +44,7 @@ function table(title,headers,rows,refs,section=false){const parent=$('tables');p
   d.append(el('summary','查看原标注'),list);
  }else d.append(el('summary','查看原文 / 对象'),el('pre',JSON.stringify(evidence,null,2)));
  td.append(d);tr.append(td);t.append(tr);});wrap.append(t);parent.append(wrap);}
-function render(a){result=a;$('result').hidden=false;$('filename').textContent=a.filename;$('summary').textContent=[names[a.kind],a.summary.measurements?`${a.summary.measurements} 项规则参数`:null,a.summary.sections?`${a.summary.sections} 个横断面`:null,a.summary.standard_parameters?`${a.summary.standard_parameters} 项标准断面参数`:null,a.kind==='PROFILE'?`标注一致性：${a.summary.checks.PASS||0} 项一致，${a.summary.checks.FAIL||0} 项差异`:null].filter(Boolean).join(' · ');
+function render(a){result=a;const url=new URL(location.href);url.searchParams.set('interpretation',a.id);history.replaceState(null,'',url);window.ToolShell?.refresh();$('result').hidden=false;$('filename').textContent=a.filename;$('summary').textContent=[names[a.kind],a.summary.measurements?`${a.summary.measurements} 项规则参数`:null,a.summary.sections?`${a.summary.sections} 个横断面`:null,a.summary.standard_parameters?`${a.summary.standard_parameters} 项标准断面参数`:null,a.kind==='PROFILE'?`标注一致性：${a.summary.checks.PASS||0} 项一致，${a.summary.checks.FAIL||0} 项差异`:null].filter(Boolean).join(' · ');
 $('section-rule-panel').hidden=!a.normal_sections?.length;
 $('section-speed').value=a.options?.section_speed_kmh??'';
 const exports=$('result').querySelector('.exports');exports.replaceChildren();
@@ -72,7 +72,7 @@ $('section-check').onclick=()=>run(async()=>{
  if(result.section_checks?.length)window.CadFlow?.focus('section-results');
 });
 for(const id of ['kind','unit'])$(id).addEventListener('input',()=>{result=null;changed=true;error='';$('result').hidden=true;$('save-panel').hidden=$('section-rule-panel').hidden=true;$('message').textContent='设置已变更，点击下方“按当前设置读取”更新结果。';controls();});
-$('save').onclick=()=>run(async()=>{if(!result?.measurements.length)return;$('message').textContent='正在保存参数并进入条件设置…';guidance();let project;if(target)project=await api('/api/projects/'+target);else{project=await api('/api/projects',{title:result.filename.slice(0,120)});target=project.id;history.replaceState(null,'',`/cad?mode=annotations&drawing=${drawing}&target_project=${target}&flow=1`);}
+$('save').onclick=()=>run(async()=>{if(!result?.measurements.length)return;$('message').textContent='正在保存参数并进入条件设置…';guidance();let project;if(target)project=await api('/api/projects/'+target);else{project=await api('/api/projects',{title:result.filename.slice(0,120)});target=project.id;const url=new URL(location.href);url.searchParams.set('target_project',target);history.replaceState(null,'',url);}
 await api(`/api/cad/drawings/${drawing}/interpretations/${result.id}/import`,{project_id:target,expected_revision:project.head_revision,ordinary_slopes:$('ordinary').checked});location.assign('/projects?project='+target+'&flow=1&drawing='+drawing+'&reader=drawing-review&reading_result='+result.id);});
 run(async()=>{if(!drawing)throw Error('请从“导入文件”上传 DWG 或 DXF 图纸。');$('geometry-link').href='/cad?mode=geometry&drawing='+drawing+'&geometric=1&flow=1'+(target?'&target_project='+target:'');const saved=q.get('interpretation');if(saved&&/^[a-f0-9]{32}$/.test(saved)){const a=await api(`/api/cad/drawings/${drawing}/interpretations/${saved}`);const o=a.options;for(const [id,value] of Object.entries({kind:o.kind,unit:o.annotation_unit,}))$(id).value=value;render(a);}else{
  const info=await api('/api/cad/drawings/'+drawing+'/recognition');

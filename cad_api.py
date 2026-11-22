@@ -14,7 +14,7 @@ from http_local import same_origin
 from cad_store import STORE,valid_id
 from cad_convert import converter_info
 from cad_worker import recover
-from cad_import import design_from_analysis
+from cad_import import bend_locations,design_from_analysis
 from project_store import ProjectStore,ProjectConflict
 from project_api import project_status,RemoveRecord,RemoveBatch
 from record_lists import ListConflict
@@ -150,7 +150,7 @@ def install_cad_routes(app,store=STORE,project_store=None):
         data=await payload(request,RouteSelection)
         return await run_in_threadpool(lambda:act(lambda:store.analyze(identity,data.model_dump())))
     @app.get('/api/cad/analyses/{identity}')
-    def analysis(identity:str):return act(lambda:store.analysis(identity))
+    def analysis(identity:str,workbench:bool=False):return act(lambda:store.analysis(identity,workbench=workbench))
     @app.get('/api/cad/analyses/{identity}/export')
     def export(identity:str):return JSONResponse(act(lambda:store.analysis(identity)),headers={'Content-Disposition':'attachment; filename="cad-route-evidence.json"'})
     @app.get('/api/cad/analyses/{identity}/design')
@@ -165,6 +165,7 @@ def install_cad_routes(app,store=STORE,project_store=None):
             analysis=store.analysis(identity);normalized=design_from_analysis(analysis,data.mode,data.scenario_speed_kmh)
             saved=projects.save_revision(data.project_id,data.expected_revision,normalized,
                 {'format':'CAD_M5','analysis_id':identity,'geometry_id':analysis['geometry_id'],'drawing_id':analysis['drawing_id'],
-                 'source_sha256':analysis['source']['source_sha256'],'dxf_sha256':analysis['source']['dxf_sha256']},'IMPORT_CAD_M5')
+                 'source_sha256':analysis['source']['source_sha256'],'dxf_sha256':analysis['source']['dxf_sha256'],
+                 'bends':bend_locations(analysis)},'IMPORT_CAD_M5')
             return project_status(projects.get(data.project_id),projects)|{'save':saved}
         return await run_in_threadpool(lambda:act(action))

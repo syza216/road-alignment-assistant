@@ -6,6 +6,7 @@ from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
+from cad_import import bend_result_labels, design_bends
 from design_schema import normalize_design, digest
 from record_lists import prepare, removed_ids, grouped, remove_groups, restore_group, report_key
 
@@ -142,6 +143,20 @@ class ProjectStore:
             if result['current'] and normalize_design(result['current']['design']) != result['current']:
                 raise ValueError('数据版本或派生值不一致，停止使用。')
             result['import_meta'] = json.loads(row['import_meta_json']) if row else None
+            if row:
+                # Conditions revisions can contain manual supplements. Keep the last import as the display baseline.
+                imported = row if row['reason'] != 'UPDATE_CONDITIONS' else db.execute(
+                    "SELECT normalized_json,import_meta_json FROM revisions WHERE project_id=? AND number<=? "
+                    "AND reason!='UPDATE_CONDITIONS' ORDER BY number DESC LIMIT 1",
+                    (project_id, p['head_revision'])).fetchone()
+                if imported:
+                    original = result['current'] if imported is row else json.loads(imported['normalized_json'])
+                    meta = json.loads(imported['import_meta_json'])
+                    result['detail_source'] = {'facts': original['design'].get('detail_settings', {}).get('facts', {}),
+                                               'bends': design_bends(original['design'], meta.get('bends'))}
+                    if meta.get('format') in ('CAD_M5', 'CAD_SEMANTIC'):
+                        result['detail_source']['reading'] = {key:meta[key] for key in
+                            ('drawing_id','analysis_id','interpretation_id') if meta.get(key)}
             rows = self._check_rows(db, project_id, include_removed=all_checks)
             result['checks'] = rows if all_checks else grouped(rows)
             result['removed_from_list'] = project_id in removed_ids(db, 'project')
@@ -206,6 +221,16 @@ class ProjectStore:
             report = json.loads(row['report_json'])
             self._verify_report(report)
             return report
+
+    def report_labels(self, report):
+        # A later re-import can number the same drawing in the opposite direction.
+        with self.connect() as db:
+            row = db.execute(
+                "SELECT import_meta_json FROM revisions WHERE project_id=? AND number<=? "
+                "AND reason!='UPDATE_CONDITIONS' ORDER BY number DESC LIMIT 1",
+                (report['project_id'], report['data_revision'])).fetchone()
+        locations = json.loads(row['import_meta_json']).get('bends') if row else None
+        return bend_result_labels(report['input'], locations)
 
     @staticmethod
     def _verify_report(report):

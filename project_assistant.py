@@ -8,8 +8,9 @@ import re
 import sqlite3
 from uuid import uuid4
 
+from app_ui import APP_VERSION
 from course_assessment import assess
-from detail_checks import detail_display
+from detail_checks import detail_display, display_comparisons
 from design_schema import digest
 from economy import complete_with_budget, usage_status, BudgetError, INPUT_CHAR_LIMIT
 from explanation import model_config, key_from_reference, ExplanationError
@@ -37,12 +38,19 @@ def provider():
             'economy': usage_status(), 'automatic_calls': False}
 
 
-def report_context(report, question=OVERVIEW, item_id=None, overview=False):
+def report_context(report, question=OVERVIEW, item_id=None, overview=False, module_id=None, object_label=None):
     if digest({k:v for k,v in report.items() if k != 'report_sha256'}) != report.get('report_sha256'):
         raise ValueError('报告摘要不一致，请重新生成检查报告。')
     assessment = assess(report)
     by_id = {r['id']:r for r in assessment['results']}
     rows = report['results']
+    details = report.get('detail_checks', {}).get('results', [])
+    focus = None
+    if module_id:
+        focus = next((d for d in details if d['item_id'] == item_id and d['module_id'] == module_id
+                      and d['status'] not in ('DISABLED', 'NOT_APPLICABLE')), None)
+        if overview or not focus:
+            raise ValueError('这条细则不属于所选检查结果。请从报告中的「问这条」进入。')
     selected = list(rows)
     parsed = parse_query(question)
     spiral_question = bool(re.search('回旋线|缓和曲线|三段|大致接近|长度比', question))
@@ -99,8 +107,10 @@ def report_context(report, question=OVERVIEW, item_id=None, overview=False):
             'calculation':a['explanation'],'conditions':a['reasons'], 'evidence':evidence_id})
         # Keep supplementary branch results with their own source, never overwrite
         # the frozen basic result or expose the user's justification document text.
-        detail_rows = [d for d in report.get('detail_checks', {}).get('results', [])
+        detail_rows = [d for d in details
                        if d['item_id'] == row['id'] and d['status'] not in ('DISABLED', 'NOT_APPLICABLE', 'UNAVAILABLE')]
+        if focus:
+            detail_rows = [d for d in detail_rows if d['module_id'] == module_id]
         preferred = ('spiral_minimum' if re.search('最小|至少|不够|短',question) else 'spiral_composition') if spiral_question else a.get('detail_module_id')
         detail_rows.sort(key=lambda d: (d['module_id']!=preferred,
             {'VIOLATION':0,'ADVICE_BELOW':1,'MEETS':2,'ADVICE_MET':3,'ADVISORY':4,'MISSING':5}.get(d['status'],6)))
@@ -108,7 +118,7 @@ def report_context(report, question=OVERVIEW, item_id=None, overview=False):
             src_detail = detail['source']
             identity = 'E' + str(len(sources) + 1)
             title = f'JTG D20—2017 {src_detail["table"]}；PDF {src_detail["pdf_page"]} / 印刷 {src_detail["printed_page"]} 页'
-            calculations = [c['text'] for c in detail['comparisons']]
+            calculations = [c['text'] for c in display_comparisons(detail)]
             relationship = detail.get('length_relationship', {})
             if relationship.get('display_check'):
                 calculations.insert(0, relationship['summary'] + ' 条文为定性建议，1:1:1是等长参考。')
@@ -131,6 +141,13 @@ def report_context(report, question=OVERVIEW, item_id=None, overview=False):
         'conditions':report['input']['conditions'], 'summary':assessment['summary_text'],
         'numeric_summary':dict(numeric), 'total':len(rows),'items':items,
         'evidence':[{'id':e['id'],'source':e['title'],'values':e['values'],'note':e['note'][:240]} for e in sources]}
+    if focus:
+        detail_sources = items[0].get('details', [])
+        payload['focus'] = {'object': object_label or item_id, 'detail': focus['module_title'],
+                            'result': detail_display(focus)[0],
+                            'evidence': detail_sources[0]['evidence'] if detail_sources else None}
+        # Only this row and its parent comparison explain a row-specific question.
+        del payload['summary'], payload['numeric_summary']
     # Remove whole items, never chop a calculation or silently exceed the budget.
     while len(PROMPT)+len(encoded(payload))>INPUT_CHAR_LIMIT and payload['items']:
         payload['items'].pop()
@@ -138,18 +155,23 @@ def report_context(report, question=OVERVIEW, item_id=None, overview=False):
         payload['evidence'] = [e for e in payload['evidence'] if e['id'] in used]
     used = {e for i in payload['items'] for e in [i['evidence'], *[d['evidence'] for d in i.get('details', [])]]}
     sources = [e for e in sources if e['id'] in used]
-    local = assessment['condition_notice']+'\n'+assessment['summary_text']
+    local = assessment['condition_notice'] if focus else assessment['condition_notice']+'\n'+assessment['summary_text']
     if not selected: local += '\n本报告没有这类检查结果。当前覆盖：'+ '、'.join(dict.fromkeys(METRICS.get(r['metric'],r['title']) for r in rows))+'。'
     else:
         for i in payload['items']:
-            local += '\n'+i['id']+'：'+i['calculation']
+            if not focus:
+                local += '\n'+i['id']+'：'+i['calculation']
             for detail in i.get('details', []):
                 local += '\n' + detail['module'] + '：' + detail['result'] + '；' + '；'.join(detail['calculations'] + detail['conditions'])
+            if focus:
+                if not i.get('details'):
+                    local += '\n' + focus['module_title'] + '：' + '；'.join(focus['reasons'])
+                local += '\n对应指标（' + i['metric'] + '）：' + i['calculation']
         if len(selected)>len(payload['items']): local += '\n其余参数见上方完整检查表。'
     return {'payload':payload,'sources':sources,'local_summary':local,
         'total':len(rows),'matching':len(selected),'included':len(payload['items']),
         'input_characters':len(PROMPT)+len(encoded(payload)),
-        'can_answer':bool(payload['items']) and bool(sources)}
+        'can_answer':bool(payload['items']) and bool(sources) and (not focus or focus['status'] != 'UNAVAILABLE')}
 
 
 def validate(raw, context):
@@ -163,6 +185,9 @@ def validate(raw, context):
         raise ExplanationError('AI 引用了本次资料之外的来源，本次显示本地检查摘要。')
     cited=set(re.findall(r'\[(E\d+)\]',data['answer']))
     if not cited or cited!=set(ids):raise ExplanationError('AI 正文与引用编号不一致。')
+    focus_evidence = context['payload'].get('focus', {}).get('evidence')
+    if focus_evidence and focus_evidence not in cited:
+        raise ExplanationError('回答缺少所选细则的规范依据，已显示这一行的本地计算结果。')
     if re.search('整张图纸.*(?:完全合格|全部合规)|无需.*(?:论证|核实)|已修改.*(?:规则|图纸)',data['answer']):
         raise ExplanationError('AI 说明超出本次检查范围。')
     if context['payload']['mode']=='模拟条件' and re.search(r'实际(?:设计)?速度(?:为|是|[:：])?\s*\d',data['answer']):
@@ -195,7 +220,7 @@ class AnswerStore:
             rows=db.execute('SELECT body FROM answers WHERE report_id=? ORDER BY rowid DESC LIMIT 100',(report_id,)).fetchall()
         seen=set();result=[]
         for row in rows:
-            item=json.loads(row[0]);key=(item['kind'],item['question'],item.get('item_id'))
+            item=json.loads(row[0]);key=(item['kind'],item['question'],item.get('item_id'),item.get('module_id'))
             if key not in seen:result.append(item);seen.add(key)
         return result[:20]
 
@@ -211,10 +236,10 @@ class AnswerStore:
 ANSWERS=AnswerStore()
 
 
-def answer_report(report, question, kind='QUESTION', item_id=None):
+def answer_report(report, question, kind='QUESTION', item_id=None, module_id=None, object_label=None):
     question=OVERVIEW if kind=='OVERVIEW' else question.strip()
     if not question:raise ValueError('请先输入问题。')
-    context=report_context(report,question,item_id,kind=='OVERVIEW')
+    context=report_context(report,question,item_id,kind=='OVERVIEW',module_id,object_label)
     info=provider();config=model_config()
     result={'id':uuid4().hex,'report_id':report['id'],'report_sha256':report['report_sha256'],
         'project_id':report['project_id'],'data_revision':report['data_revision'],'created_at':now(),
@@ -224,6 +249,8 @@ def answer_report(report, question, kind='QUESTION', item_id=None):
         'usage_this_request':{'total_tokens':0},'total':context['total'],'included':context['included'],
         'matching':context['matching'],'input_characters':context['input_characters'],
         'notice':'本地检查摘要。'}
+    if module_id:
+        result.update(module_id=module_id,module_title=context['payload']['focus']['detail'])
     if not context['can_answer']:
         result['notice']='当前报告没有足够的相关参数和规范依据，本次未调用 AI。'
     elif not info['key_available']:
@@ -237,27 +264,43 @@ def answer_report(report, question, kind='QUESTION', item_id=None):
         except BudgetError as error:
             result.update(status='LOCAL_FALLBACK',notice=str(error),cloud_request_attempted=error.attempted,
                           usage_this_request=error.usage if error.attempted else {'total_tokens':0})
-    request_key=digest({'report':report['report_sha256'],'question':question,'item':item_id,'version':VERSION,'kind':kind})
+    key={'report':report['report_sha256'],'question':question,'item':item_id,'version':VERSION,'kind':kind}
+    if module_id:
+        key['module']=module_id
+    request_key=digest(key)
     ANSWERS.save(result,request_key)
     result['economy']=usage_status()
     return result
 
 
-def saved_html(report_id):
+def answer_for_display(answer, labels):
+    labels = labels or {}
+    def readable(text):
+        return re.sub(r'(?<![\w.-])CAD\.[0-9a-f]+(?:\.length)?(?![a-z0-9_-]|\.[a-z0-9_])',
+                      lambda m: labels.get(m[0], m[0]), text, flags=re.I | re.ASCII)
+    question = readable(answer['question'])
+    if answer.get('module_title'):
+        item = labels.get(answer['item_id'], answer['item_id'])
+        question = item + ' · ' + answer['module_title'] + '｜' + question
+    return answer | {'display_text': readable(answer['text']), 'display_question': question}
+
+
+def saved_html(report_id, labels=None):
     parts=[]
     for a in reversed(ANSWERS.history(report_id)[:5]):
+        a=answer_for_display(a,labels)
         links=' '.join('<a href="'+escape(e['url'],quote=True)+'">['+escape(e['id'])+'] '+escape(e['title'])+'</a>'
                        for e in a['sources'] if e['id'] in a['citation_ids'])
-        label='AI 总评' if a['kind']=='OVERVIEW' else a['question']
+        label='AI 总评' if a['kind']=='OVERVIEW' else a.get('display_question',a['question'])
         if a['status'] not in ('AI_ANSWER','AI_CACHED'):label='本地摘要 · '+label
-        parts.append('<article class="project-ai-answer"><h3>'+escape(label)+'</h3><p class="project-ai-text">'+escape(a['text'])+'</p><p>'+links+'</p><small>'+escape(a['created_at'])+'</small></article>')
+        parts.append('<article class="project-ai-answer"><h3>'+escape(label)+'</h3><p class="project-ai-text">'+escape(a.get('display_text',a['text']))+'</p><p>'+links+'</p><small>'+escape(a['created_at'])+'</small></article>')
     return ''.join(parts)
 
 
-def panel_html(report_id, interactive=True):
-    content=saved_html(report_id)
+def panel_html(report_id, interactive=True, object_labels=None):
+    content=saved_html(report_id,object_labels)
     if not interactive and not content:return ''
     attrs=' id="project-ai" data-report="'+escape(report_id,quote=True)+'"' if interactive else ''
     section='<section class="project-ai panel"'+attrs+'><h2>AI 总评与提问</h2>'+content+'</section>'
-    if interactive: section+='<link rel="stylesheet" href="/static/project-ai.css?v=1"><script src="/static/project-ai.js?v=1" defer></script>'
+    if interactive: section+=f'<link rel="stylesheet" href="/static/project-ai.css?v={APP_VERSION}"><script src="/static/project-ai.js?v={APP_VERSION}" defer></script>'
     return section

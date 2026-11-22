@@ -275,7 +275,7 @@ def adjacent_straight(module, item, facts, conditions, parents, value):
     if relation not in ('SAME','OPPOSITE') or length is None:
         return missing('补齐至下一完整曲线的直线长度和同向 / 反向关系；路线末段没有下一曲线时不计入本项。')
     multiplier = module['parameters']['same_multiplier' if relation=='SAME' else 'opposite_multiplier']
-    comparison = bound(length, '>=', dec(speed)*multiplier, 'm', '曲线间直线长度建议值')
+    comparison = bound(length, '>=', dec(speed)*multiplier, 'm', '本弯终点至下一弯起点的直线长度')
     comparison['requirement'] = 'RECOMMENDATION'
     answer = calculated([comparison], f'{"同向" if relation=="SAME" else "反向"}曲线，建议直线长度≥{multiplier}×{speed}={multiplier*speed} m。'+('设计速度≤40 km/h时参照该规定执行。' if speed<=40 else '')+'“为宜”作为建议项显示，不替代硬性规则结果。')
     answer['status'] = 'ADVICE_MET' if comparison['meets'] else 'ADVICE_BELOW'
@@ -414,36 +414,50 @@ def evaluate_details(normalized, snapshot, pack=None):
             'cloud_calls': 0}
 
 
-def render_spiral_lengths(rows):
-    selected = [row for row in rows if row.get('length_relationship', {}).get('display_check')]
+def ask_detail_button(row):
+    return ('<button type="button" class="ai-row-question" data-ai-item="' + escape(row['item_id'], quote=True)
+            + '" data-ai-module="' + escape(row['module_id'], quote=True) + '" data-ai-title="'
+            + escape(row['module_title'], quote=True) + '">问这条</button>')
+
+
+def render_spiral_lengths(rows, object_labels, interactive):
+    selected = [row for row in rows if row.get('length_relationship', {}).get('lengths_m')]
     if not selected:
         return ''
     source = selected[0]['source']
     url = '/documents?document=' + source['document_id'] + '&page=' + str(source['pdf_page'])
     if source.get('entry_id'):
         url += '&entry=' + source['entry_id']
-    h = ('<section class="spiral-length-check"><h3>三段长度接近性检查</h3>'
-         '<p><strong>回旋线—圆曲线—回旋线的长度以大致接近为宜。</strong> '
-         '<a href="' + escape(url, quote=True) + '">9.2.4 第1款 · PDF ' + str(source['pdf_page'])
+    h = ('<section class="spiral-length-check"><h3>线形建议 · 三段长度宜大致接近</h3>'
+         '<p>'
+         '<a target="_blank" rel="noopener" href="' + escape(url, quote=True) + '">9.2.4 第1款 · PDF ' + str(source['pdf_page'])
          + ' / 印刷 ' + escape(str(source['printed_page'])) + '</a></p>'
-         '<p>下图按实际长度绘制。1 : 1 : 1 为等长参考；原文以“大致接近”表达建议，未给允许偏差。两端参数比的数值要求单独列示。</p>'
-         '<div class="scroll"><table><thead><tr><th>对象与三段长度</th><th>接近性对照</th><th>两端回旋线参数比</th></tr></thead><tbody>')
+         '<p>色条按图纸长度绘制，右侧比例以中间圆曲线为 1。规范未给出三段长度的允许偏差。</p>'
+         '<div class="scroll"><table><thead><tr><th>弯道与三段实际长度</th><th>三段长度比例</th></tr></thead><tbody>')
     for row in selected:
         relationship = row['length_relationship']
         values = relationship['lengths_m']
         ratio = relationship['ratio_to_circle']
-        h += '<tr><td><strong>' + escape(row['item_id']) + '</strong><div class="spiral-length-bars" aria-hidden="true">'
-        for i, share in enumerate(relationship['shares_percent']):
+        h += '<tr><td><strong>' + escape(object_labels.get(row['item_id'], row['item_id'])) + '</strong><div class="spiral-length-bars" aria-hidden="true">'
+        shares = relationship.get('shares_percent')
+        if shares is None:
+            total = sum(map(dec, values))
+            shares = [dec(v) * 100 / total for v in values]
+        for i, share in enumerate(shares):
             h += '<span class="spiral-segment segment-' + str(i) + '" style="width:' + fmt(share) + '%"></span>'
         h += '</div><p class="spiral-length-values">前回旋线 ' + fmt(values[0]) + ' m · 圆曲线 ' + fmt(values[1]) + ' m · 后回旋线 ' + fmt(values[2]) + ' m</p></td>'
-        h += '<td><strong>' + ' : '.join(fmt(v) for v in ratio) + '</strong><p>' + escape(relationship['observation']) + '</p></td>'
-        comparison = row['comparisons'][0]
-        h += '<td><span class="result-badge ' + ('good' if comparison['meets'] else 'bad') + '">' + ('满足参数比要求' if comparison['meets'] else '参数比超限') + '</span><p>' + escape(comparison['text']) + '</p></td></tr>'
+        h += '<td><strong>' + ' : '.join(fmt(v) for v in ratio) + '</strong>'
+        if relationship.get('observation'):
+            h += '<p>' + escape(relationship['observation']) + '</p>'
+        ask = ask_detail_button(row) if interactive else ''
+        h += ask + '</td></tr>'
     return h + '</tbody></table></div></section>'
 
 
 def detail_display(row):
     """Display severity without changing the saved calculation or review state."""
+    if row['module_id'] == 'spiral_composition' and row['comparisons']:
+        return ('参数比满足', 'good') if row['comparisons'][0]['meets'] else ('参数比超限', 'bad')
     if row['module_id'] == 'vertical_limits' and len(row['comparisons']) >= 2 and row['status'] in ('MEETS', 'VIOLATION'):
         general, limit = row['comparisons'][:2]
         if not limit['meets']:
@@ -456,16 +470,76 @@ def detail_display(row):
     return row['label'], row['tone']
 
 
-def render_details(details, measurements=None, show_locator=True):
+def format_at_limit(value, limit):
+    """Show enough digits to keep a near-limit value on the correct side."""
+    rounded = fmt(value)
+    if value != limit and dec(rounded) == limit:
+        places = 1 - abs(value - limit).adjusted()
+        return f'{value:.{places}f}'
+    return rounded
+
+
+def display_comparisons(row):
+    comparisons = row['comparisons']
+    if row['module_id'] != 'spiral_composition' or not comparisons:
+        return comparisons
+    # Historic snapshots store the comparison in squared units. Keep its decision.
+    squared = comparisons[0]
+    ratio = dec(squared['value']).sqrt()
+    limit = dec(squared['threshold']).sqrt()
+    actual = format_at_limit(ratio, limit)
+    upper = fmt(limit)
+    return [dict(squared, name='参数比上限', value=actual, threshold=upper,
+                 difference=str(ratio - limit),
+                 text=f'两端回旋线参数比 {actual}，规范上限 {upper}。')]
+
+
+def detail_design_values(row, original=None):
+    """Read the design side of each frozen comparison, including older reports."""
+    module = row['module_id']
+    facts = row.get('facts', {})
+    comparisons = row['comparisons']
+    values = []
+    if module in ('adjacent_straight', 'spiral_minimum'):
+        fields = ([('本弯终点至下一弯起点的直线长度', 'next_straight_length_m')]
+                  if module == 'adjacent_straight' else
+                  [('前回旋线长度', 'spiral_in_m'), ('后回旋线长度', 'spiral_out_m')])
+        for index, (label, field) in enumerate(fields):
+            value = comparisons[index]['value'] if index < len(comparisons) else facts.get(field)
+            values.append((label, value, 'm'))
+    elif module == 'spiral_composition':
+        ratios = display_comparisons(row)
+        return [('两端回旋线参数比（较大 A / 较小 A）', ratios[0]['value'] if ratios else '暂无数值')]
+    else:
+        metric = row.get('metric')
+        label = {'horizontal_curve_length':'完整平曲线长度', 'min_grade_length':'坡段长度',
+                 'crest_radius':'凸形竖曲线半径', 'sag_radius':'凹形竖曲线半径',
+                 'vertical_curve_length':'竖曲线长度', 'max_grade':'纵坡绝对值'}.get(metric, '设计值')
+        for c in comparisons:
+            name = '缓和坡段纵坡绝对值' if module == 'relief_grade' and c['unit'] == '%' else label
+            values.append((name, c['value'], c['unit']))
+        if not values and original:
+            values.append(('纵坡' if metric == 'max_grade' else label, original['input_value'], original['input_unit']))
+        elif original and original['input_unit'] == 'mm' and any(unit == 'm' for _, _, unit in values):
+            values.append(('图纸标注', original['input_value'], 'mm'))
+    # Identical upper/lower checks use one design value. Equal front and rear lengths are separate inputs.
+    return list(dict.fromkeys((name, (fmt(value) + ' ' + unit).strip() if value is not None else '暂无数值')
+                              for name, value, unit in values))
+
+
+def render_details(details, measurements=None, show_locator=True, object_labels=None):
     if not details:
         return ''
     rows = [row for row in details['results'] if row['status'] not in ('DISABLED', 'NOT_APPLICABLE')]
     if not rows:
         return ''
     h = '<section class="detail-results"><h2>本次细则检查</h2>'
-    h += render_spiral_lengths(rows)
+    object_labels = object_labels or {}
+    spiral_limit = next((m['parameters']['maximum_parameter_ratio']
+                         for m in details.get('module_snapshot', {}).get('modules', [])
+                         if m['id'] == 'spiral_composition'), None)
     inputs = {row['id']: row for row in (measurements or [])}
-    h += '<div class="scroll"><table class="detail-comparison-table"><tr><th>对象 / 细则</th><th>图纸原值 / 本项数值</th><th>规范要求</th><th>差值与结果</th><th>规范依据</th></tr>'
+    h += '<div class="scroll"><table class="detail-comparison-table"><tr><th>对象 / 细则</th><th>本项设计值</th><th>规范要求</th><th>差值与结果</th><th>规范依据</th></tr>'
     for row in rows:
         source = row['source']
         url = '/documents?document=' + source['document_id'] + '&page=' + str(source['pdf_page'])
@@ -476,29 +550,39 @@ def render_details(details, measurements=None, show_locator=True):
         original = inputs.get(row['item_id'])
         locate = ('<button type="button" class="drawing-locate" data-locate-item="' + escape(row['item_id'], quote=True) + '">在原图中查看</button>'
                   if show_locator and original and original.get('design_source', {}).get('kind') == 'CAD' else '')
-        h += '<tr data-detail-item="' + escape(row['item_id'], quote=True) + '" data-detail-module="' + escape(row['module_id'], quote=True) + '"><td>' + escape(row['item_id']) + '<br>' + escape(row['module_title']) + locate + '</td><td>'
-        comparisons = row['comparisons']
-        if original:
-            value = str(original['input_value']) + ' ' + original['input_unit'] if original['input_value'] is not None else '未读取'
-            h += '<strong>' + escape(value) + '</strong>'
-        shown = set()
-        if original and original['input_value'] is not None:
-            shown.add((dec(original['input_value']), original['input_unit']))
-        for c in comparisons:
-            key = (dec(c['value']), c['unit'])
-            if key not in shown:
-                h += '<p>' + escape(c['name'] + '：' + fmt(c['value']) + ' ' + c['unit']) + '</p>'
-                shown.add(key)
-        h += '</td><td>' + ''.join('<p>' + escape(c['name'].removesuffix('比较') + ' ' + {'>=':'≥','<=':'≤'}.get(c['operator'],c['operator']) + ' ' + fmt(c['threshold']) + ' ' + c['unit']) + '</p>' for c in comparisons)
+        spiral = row['module_id'] == 'spiral_composition'
+        title = '两端回旋线参数比' if spiral else row['module_title']
+        h += '<tr data-detail-item="' + escape(row['item_id'], quote=True) + '" data-detail-module="' + escape(row['module_id'], quote=True) + '"><td>' + escape(object_labels.get(row['item_id'], row['item_id'])) + '<br>' + escape(title) + locate + '</td><td>'
+        comparisons = display_comparisons(row)
+        values = detail_design_values(row, original)
+        h += ''.join('<small>' + escape(name) + '</small><strong>' + escape(value) + '</strong>' for name, value in values) or '暂无数值'
+        adjacent = row['module_id'] == 'adjacent_straight'
+        h += '</td><td>' + ''.join('<p>' + escape(('建议下限' if adjacent else c['name'].removesuffix('比较')) + ' ' + {'>=':'≥','<=':'≤'}.get(c['operator'],c['operator']) + ' ' + fmt(c['threshold']) + ' ' + c['unit']) + '</p>' for c in comparisons)
+        if spiral and not comparisons and spiral_limit is not None and row['status'] == 'MISSING':
+            h += '<p>参数比上限 ≤ ' + fmt(spiral_limit) + '（适用条件待核）</p>'
         h += '</td><td><span class="result-badge ' + tone + '">' + escape(label) + '</span>'
         for c in comparisons:
+            if spiral:
+                continue
             difference = dec(c['difference'])
             word = '低于' if difference < 0 else '高于' if difference > 0 else '等于'
             delta = (' ' + fmt(abs(difference)) + ' ' + ('个百分点' if c['unit'] == '%' else c['unit'])) if difference else ''
-            h += '<p>' + escape(c['name'] + '：' + word + '要求值' + delta) + '</p>'
-        h += '<p>' + escape('；'.join(row['reasons'])) + '</p><details><summary>采用条件与计算过程</summary><p>' + escape(row.get('explanation', '')) + '</p>'
+            difference_text = word + '建议下限' + delta if adjacent else c['name'] + '：' + word + '要求值' + delta
+            h += '<p>' + escape(difference_text) + '</p>'
+        h += '<p>' + escape('；'.join(row['reasons'])) + '</p><details><summary>采用条件与计算过程</summary>'
+        if spiral and comparisons:
+            squared = row['comparisons'][0]
+            square_limit = dec(squared['threshold'])
+            square_value = format_at_limit(dec(squared['value']), square_limit)
+            h += ('<p>两端连接同一圆曲线，A² = R × L。参数比的平方等于较长缓和曲线长度除以较短缓和曲线长度。</p>'
+                  '<p>本弯参数比的平方为 ' + square_value + '，上限的平方为 ' + fmt(square_limit) + '。</p>')
+        else:
+            h += '<p>' + escape(row.get('explanation', '')) + '</p>'
         notice = row['conditions_notice']
         if notice.startswith('模拟条件下的数值核对。'):
             notice = notice.replace('部分采用条件缺少资料来源记录。', '')
-        h += ''.join('<p>' + escape(c['text']) + '</p>' for c in comparisons) + '<p>' + escape(notice) + '</p></details></td><td><a href="' + escape(url, quote=True) + '">' + escape(citation) + '</a></td></tr>'
-    return h + '</table></div></section>'
+        if not adjacent and not spiral:
+            h += ''.join('<p>' + escape(c['text']) + '</p>' for c in comparisons)
+        ask = ask_detail_button(row) if show_locator else ''
+        h += '<p>' + escape(notice) + '</p></details>' + ask + '</td><td><a target="_blank" rel="noopener" href="' + escape(url, quote=True) + '">' + escape(citation) + '</a></td></tr>'
+    return h + '</table></div>' + render_spiral_lengths(rows, object_labels, show_locator) + '</section>'

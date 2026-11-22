@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 
 from runtime_paths import SOURCE
 
-APP_VERSION = '0.24.3'
+APP_VERSION = '0.24.10'
 
 
 def _check_scope_html(metrics, modules):
@@ -72,6 +72,25 @@ def render_page(name: str) -> HTMLResponse:
     if Path(name).name != name or not name.endswith('.html'):
         raise ValueError('Expected a page filename')
     return render_html((SOURCE / 'static' / name).read_text(encoding='utf-8'))
+
+
+def report_navigation(html, *, interactive=True, export_base='http://127.0.0.1:9630', project_id=None):
+    """Keep report references in separate tabs. A saved HTML file still points to the local application."""
+    def link(match):
+        tag = match[0]
+        if project_id and 'href="/documents?' in tag:
+            tag = re.sub(r'(href="/documents\?[^"]*)"',lambda m:m[1]+'&amp;project='+escape(project_id,quote=True)+'"',tag)
+        if not interactive:
+            tag = tag.replace('href="/', 'href="' + escape(str(export_base).rstrip('/'), quote=True) + '/', 1)
+        if ' target=' not in tag:
+            tag = tag.replace('<a ', '<a target="_blank" rel="noopener" ', 1)
+        return tag
+
+    html = re.sub(r'<a\b[^<>]*?\bhref="(?:/(?!/)|https?://)[^"]*"[^<>]*>', link, html)
+    if interactive:
+        script = f'<script defer src="/static/shell.js?v={APP_VERSION}"></script>'
+        html = html.replace('</body>', script+'</body>', 1) if '</body>' in html else html+script
+    return html
 
 
 def redirect_page(request: Request, path: str, **updates) -> RedirectResponse:

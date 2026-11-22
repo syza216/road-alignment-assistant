@@ -12,6 +12,9 @@ def resolve_units(declared,choice='FILE',basis='',acknowledge=False,station=None
     conflict=False;resolved=False;explanation='图纸长度单位未知，保留原坐标。'
     if choice=='FILE':
         factor=file_factor;symbol=declared['symbol'];kind='FILE_DECLARED' if factor else 'UNKNOWN';explanation=declared['basis']
+        if declared['insunits'] == 0 and factor is None and station and station['meter_consistency_candidate']:
+            factor=1.;symbol='m';kind='INFERRED'
+            explanation='图纸未声明单位。连续路线的几何长度与两端桩号差一致，按米推断。'
     elif choice=='INFERRED_METERS':
         if not station or not station.get('meter_consistency_candidate'):raise CadError('端点桩号与长度证据不足，不能采用米制推断。')
         factor=1.;symbol='m';kind='INFERRED';explanation='连续开链与端点桩号长度一致的米制推断；仍需复核。'
@@ -152,7 +155,8 @@ def analyze(geometry,inventory,request):
     initial=resolve_units(geometry['units'],'UNKNOWN' if choice=='INFERRED_METERS' else choice,basis,ack)
     tolerance=request['tolerance'];mode=request['tolerance_unit']
     if mode=='m':
-        factor=1. if choice=='INFERRED_METERS' else initial['factor_to_m']
+        may_infer = choice=='INFERRED_METERS' or (choice=='FILE' and geometry['units']['insunits']==0)
+        factor=1. if may_infer else initial['factor_to_m']
         if factor is None:raise CadError('未知图纸单位时，连接容差请选择“图纸单位”。')
         raw_tolerance=tolerance/factor
     elif mode=='DRAWING_UNITS':raw_tolerance=tolerance
@@ -161,6 +165,8 @@ def analyze(geometry,inventory,request):
     evidence=station_evidence(route['endpoints'],inventory['texts'],route['length_raw'],route['connected_open_chain'])
     units=resolve_units(geometry['units'],choice,basis,ack,evidence)
     factor=units['factor_to_m']
+    if mode=='m' and factor is None:
+        raise CadError('桩号未能确定米制，连接容差请选择“图纸单位”或指定已知的长度单位。')
     for curve in route['curves']:
         curve['radius_m']=curve['radius_raw']*factor if factor is not None else None
         curve['length_m']=curve['length_raw']*factor if factor is not None else None

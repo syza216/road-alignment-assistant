@@ -1,8 +1,68 @@
 """M5 route radii to the existing design v2 contract, with CAD evidence retained."""
+import re
 from design_schema import normalize_design
 from cad_geometry import CadError
 
 def fact(kind,reference=None):return {'kind':kind,'evidence_ref':reference if kind!='UNKNOWN' else None}
+
+def bend_locations(analysis):
+    """Index project measurements by their original workbench curve and CAD station text."""
+    curves = {c['segment_id']: c['curve_id'] for c in analysis['route']['curves']}
+    locations = {}
+    for detail in analysis.get('curve_details', {}).get('curves', []):
+        segment = detail['segment_id']
+        evidence = detail['evidence']
+        stations = {label['text'].strip().upper(): station['text'].strip()
+                    for label, station in zip(evidence[::2], evidence[1::2])}
+        locations['CAD.' + segment.removeprefix('seg-') + '.length'] = {
+            'curve_id': curves[segment], 'stations': stations}
+    return locations
+
+
+def design_bends(design, locations=None):
+    """Use the selected route order, even when a station group is missing or the route is reversed."""
+    items = design.get('measurements', [])
+    lengths = {m['id']: m for m in items if m['metric'] == 'horizontal_curve_length'}
+    radii = [m for m in items if m['metric'] == 'horizontal_radius' and (m.get('source') or {}).get('kind') == 'CAD'
+             and re.fullmatch(r'CAD\.[0-9a-f]+', m['id'], re.I)]
+    # Radius-only projects predate the station fields. Use the very same saved workbench selection.
+    case_id = design.get('case_id', '')
+    if radii and not lengths and not locations and re.fullmatch(r'cad-m5-[a-f0-9]{32}', case_id):
+        from cad_store import STORE
+        try:
+            original = STORE.analysis(case_id.removeprefix('cad-m5-'), workbench=True)
+            if all(r['source'].get('sha256') == original['source']['source_sha256'] for r in radii):
+                locations = bend_locations(original)
+        except (KeyError, OSError, CadError):
+            pass  # An exported project can be opened on a machine without the original CAD files.
+    objects = [(lengths.get(r['id'] + '.length', r), f'C{i}') for i, r in enumerate(radii, 1)]
+    paired = {m['id'] for m, _ in objects}
+    # A partial design import may retain a full curve length without its radius row.
+    objects.extend((m, None) for key, m in lengths.items() if key not in paired
+                   and (m.get('source') or {}).get('kind') == 'CAD' and re.fullmatch(r'CAD\.[0-9a-f]+\.length', key, re.I))
+    bends = {}
+    for item, route_number in objects:
+        identity = item['id']
+        saved = (locations or {}).get(identity.removesuffix('.length') + '.length', {})
+        curve = saved.get('curve_id', route_number)
+        stations = saved.get('stations', {})
+        if not stations and identity in lengths:
+            # Earlier imports kept the verbatim label/station pairs with the length measurement.
+            evidence = (item['source'].get('role_basis') or {}).get('evidence_ref') or ''
+            pairs = re.findall(r'(?:^|；)\s*(ZH|HY|YH|HZ)\s*；\s*([a-z]?K\d+\+\d+(?:\.\d+)?)\s*(?=；|$)', evidence, re.I)
+            stations = {tag.upper(): text for tag, text in pairs}
+        span = (stations['ZH'] + ' 至 ' + stations['HZ']
+                if stations.get('ZH') and stations.get('HZ') else '桩号未配齐')
+        title = f'第 {curve[1:]} 弯（{curve}）' if curve else '平曲线（弯号未记录）'
+        bends[identity] = {'curve_id': curve, 'stations': stations, 'label': f'{title} · {span}'}
+    return bends
+
+
+def bend_result_labels(design, locations=None):
+    labels = {}
+    for identity, bend in design_bends(design, locations).items():
+        labels[identity] = labels[identity.removesuffix('.length')] = bend['label']
+    return labels
 
 def design_from_analysis(analysis,mode='ACTUAL',scenario_speed_kmh=None):
     route=analysis['route'];units=analysis['units'];source=analysis['source']

@@ -45,7 +45,17 @@
                 </div>
 </details><p class="sidebar-note">JSON / CSV 按每个参数的单位换算；CAD 单位未知时请保留未知。模拟条件会标记在检查报告中。</p>
                 <p id="detail-selection-status" class="detail-selection-status" aria-live="polite"></p>
-                <details id="detail-settings"><summary>细则模块与逐项参数 <small id="detail-selection-summary"></small></summary><p>按需要选择检查模块。图纸已读取的三段长度、相邻直线和坡度会自动带入。这里可补充采用条件、桥梁位置及交通情况。</p><button type="button" id="detail-enable-all" class="button secondary">启用本图相关细则</button><div id="detail-module-list"></div><p id="detail-empty" hidden>当前参数没有匹配的细则分支。</p><div id="detail-editor"><label for="detail-item">选择需要补充的参数</label><select id="detail-item"></select><p id="detail-item-value"></p><div id="detail-fields"></div><button type="button" id="detail-apply-family" class="button secondary" hidden>将采用条件应用到所有竖曲线参数</button></div></details>
+                <details id="detail-settings">
+                  <summary>细则模块与逐项参数 <small id="detail-selection-summary"></small></summary>
+                  <button type="button" id="detail-enable-all" class="button secondary">启用本图相关细则</button>
+                  <div id="detail-module-list"></div>
+                  <div id="detail-editor">
+                    <label for="detail-item" id="detail-item-label">选择检查对象</label><select id="detail-item"></select>
+                    <p id="detail-item-value"></p><div id="detail-readings"></div>
+                    <div id="detail-fields"></div>
+                    <button type="button" id="detail-apply-family" class="button secondary" hidden>将采用条件应用到所有竖曲线参数</button>
+                  </div>
+                </details>
                 <label for="condition-note">条件资料出处（可选）</label><input id="condition-note" maxlength="1200" placeholder="有任务书、设计说明时填写；没有可留空">
                 <div class="condition-actions"><button id="save-conditions" type="submit" class="button secondary" disabled>开始检查 →</button><span id="conditions-state"></span></div>
               </form>

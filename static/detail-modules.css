@@ -7,6 +7,16 @@
 #detail-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 18px}
 #detail-fields input,#detail-fields select{max-width:100%;width:100%;box-sizing:border-box}
 #detail-item{max-width:100%;width:100%}
+.detail-module-option[hidden]{display:none!important}
+#detail-item-value{margin:14px 0 8px;font-weight:600;color:#355567}
+#detail-readings{padding:2px 16px;background:#f4f8f8}
+#detail-readings dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:10px 16px;margin:0;padding:12px 0}
+#detail-readings dl+dl{border-top:1px solid #d9e2e3}
+#detail-readings dt{font-size:12px;color:#50676e}
+#detail-readings dd{margin:3px 0 0;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#detail-fields:not(:empty){margin-top:14px}
+#detail-fields h4,#detail-fields>details{grid-column:1/-1;margin:0}
+#detail-fields>details>div{margin-top:8px}
 .detail-results{margin:28px 0;padding-top:20px;border-top:2px solid #c8d8d3;min-width:0}
 .detail-results .scroll{overflow-x:auto;margin-top:14px}
 .detail-results table{width:100%;border-collapse:collapse;table-layout:fixed}

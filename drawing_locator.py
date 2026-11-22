@@ -13,7 +13,7 @@ from cad_store import STORE
 from retrieval_common import atomic_json, fingerprint
 from runtime_paths import RUNTIME
 
-VERSION = 'drawing-location-2'
+VERSION = 'drawing-location-3'
 
 
 def bounds(points):
@@ -139,7 +139,7 @@ def scene_data(path, dxf_sha, focus_layer):
         extent = bounds([p for line in lines for p in [line['bounds'][:2], line['bounds'][2:]]])
         pad = max(extent[2]-extent[0], extent[3]-extent[1])*.03
         texts = [t for t in texts if extent[0]-pad <= t['x'] <= extent[2]+pad and extent[1]-pad <= t['y'] <= extent[3]+pad
-                 and re.search(r'(?:[A-Z]*K\d+\+|[A-Z]{2}\s*\d+\+)', t['text'], re.I)]
+                 and re.search(r'(?:[A-Z]*K\d+\+|[A-Z]{2}\s*\d+\+|^\s*(?:ZH|HY|YH|HZ)\s*$)', t['text'], re.I)]
     if not lines and not texts:
         raise ValueError('未找到可显示的图线或文字。')
     if len(lines) > 100000:
@@ -164,10 +164,20 @@ def locate(report, item_id, store=STORE):
         raise ValueError('原图读取记录在本机不可用，请重新读取同一图纸。') from error
     text = next((t for t in inv['texts'] if t['source_path'] == target_path), None)
     layer = None
+    line_path = None
     if text is None:
-        object_path = [part for part in target_path if not part.startswith('segment:')]
+        line_path = target_path
+    elif row['metric'] == 'horizontal_curve_length' and item_id.endswith('.length'):
+        # The length points to its ZH annotation. Draw it with the paired route layer.
+        radius_source = next((r['design_source'] for r in report['results'] if
+                              r['id'] == item_id.removesuffix('.length') and r['metric'] == 'horizontal_radius'
+                              and (r.get('design_source') or {}).get('sha256') == source['sha256']), None)
+        if radius_source:
+            line_path = source_path(radius_source)
+    if line_path:
+        object_path = [part for part in line_path if not part.startswith('segment:')]
         layer = object_layers(str(path), record['dxf_sha256']).get(tuple(object_path))
-        if layer is None:
+        if layer is None and text is None:
             raise ValueError('原图中未找到报告保存的对象路径。')
     scene = scene_data(str(path), record['dxf_sha256'], layer)
     features = scene['texts'] if text is not None else scene['lines']

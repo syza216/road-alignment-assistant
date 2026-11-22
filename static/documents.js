@@ -11,9 +11,10 @@ function message(text,error=false){$('message').textContent=text;$('message').cl
 async function api(url,options={}){const r=await fetch(url,options);if(!r.ok){let msg='操作失败';try{msg=(await r.json()).detail||msg;}catch{}throw new Error(typeof msg==='string'?msg:JSON.stringify(msg));}return r.json();}
 const post=(url,data)=>api(url,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});
 function base(){return '/api/documents/'+current.id;}
-function syncDocumentUrl(id,page){const q=new URLSearchParams(location.search);
+function syncDocumentUrl(id,page,push=false,entry=null){const q=new URLSearchParams(location.search);
 if(q.get('document')!==id||Number(q.get('page'))!==page)q.delete('entry');
-q.set('document',id);q.set('page',page);history.replaceState(null,'','/documents?'+q);window.ToolShell?.refresh();}
+if(entry)q.set('entry',entry);
+q.set('document',id);q.set('page',page);window.ToolNav.record('/documents?'+q,push);window.ToolShell?.refresh();}
 async function action(fn){try{await fn();}catch(e){message(e.message,true);}}
 function indexTitle(row){
   if(row.topics.some(t=>t.entry_id==='table-8.6.1'))return '竖曲线半径与长度';
@@ -74,21 +75,21 @@ function pageTopics(number){
   return [...new Set(topics.map(topic=>topic.entry_id).filter(Boolean))];
 }
 async function library(selected){const data=await api('/api/documents');$('document-list').replaceChildren();if(!data.documents.length){ $('document-management').open=true;document.querySelector('.upload-details').open=true;message('');$('document-list').append(el('option','尚未登记文件'));return;}for(const doc of data.documents){const o=el('option',doc.title+' · '+doc.page_count+'页');o.value=doc.id;$('document-list').append(o);}const id=selected||new URLSearchParams(location.search).get('document')||data.documents[0].id;$('document-list').value=id;if(!$('document-list').value)$('document-list').selectedIndex=0;await loadDocument($('document-list').value);message('');}
-async function loadDocument(id,keepPage=false){const token=++documentToken;++pageToken;const loaded=await api('/api/documents/'+id);if(token!==documentToken)return;current=loaded;$('empty').hidden=true;for(const e of ['workspace','parse-panel','registration'])$(e).hidden=false;$('document-title').textContent=current.title;$('document-code').textContent=current.standard_code||'';$('document-code').hidden=!current.standard_code;$('integrity').textContent=current.source_intact?'原件摘要一致':'原件摘要异常';$('integrity').className='status-badge'+(current.source_intact?'':' error');$('metadata').replaceChildren();for(const [name,val]of [['文件名',current.original_filename],['文件大小',(current.bytes/1024/1024).toFixed(2)+' MB'],['页数',current.page_count],['登记时间',current.registered_at.slice(0,19).replace('T',' ')],['版本',current.edition||'待补充']]){$('metadata').append(el('dt',name),el('dd',val));}$('original-link').href=base()+'/original';renderCoverage();$('page-total').textContent='/ '+current.page_count;$('page-number').max=current.page_count;activeJob=current.runs.find(r=>['QUEUED','RUNNING'].includes(r.status))||null;renderJob(activeJob||current.runs[0]);const [index]=await Promise.all([
+async function loadDocument(id,keepPage=false,push=false){const token=++documentToken;++pageToken;const loaded=await api('/api/documents/'+id);if(token!==documentToken)return;current=loaded;$('empty').hidden=true;for(const e of ['workspace','parse-panel','registration'])$(e).hidden=false;$('document-title').textContent=current.title;$('document-code').textContent=current.standard_code||'';$('document-code').hidden=!current.standard_code;$('integrity').textContent=current.source_intact?'原件摘要一致':'原件摘要异常';$('integrity').className='status-badge'+(current.source_intact?'':' error');$('metadata').replaceChildren();for(const [name,val]of [['文件名',current.original_filename],['文件大小',(current.bytes/1024/1024).toFixed(2)+' MB'],['页数',current.page_count],['登记时间',current.registered_at.slice(0,19).replace('T',' ')],['版本',current.edition||'待补充']]){$('metadata').append(el('dt',name),el('dd',val));}$('original-link').href=base()+'/original';renderCoverage();$('page-total').textContent='/ '+current.page_count;$('page-number').max=current.page_count;activeJob=current.runs.find(r=>['QUEUED','RUNNING'].includes(r.status))||null;renderJob(activeJob||current.runs[0]);const [index]=await Promise.all([
   api(base()+'/check-index'),DocumentScope.load(id,openCuratedSource),
   view==='chunks'?DocumentChunks.load(id,openCuratedSource):Promise.resolve()
 ]);if(token!==documentToken)return;
 checkIndex=index.entries;
 renderIndex();
 if(!keepPage){const q=new URLSearchParams(location.search),requested=q.get('document')===id?Number(q.get('page')):0;pageNumber=Number.isInteger(requested)&&requested>0?requested:(checkIndex.find(row=>row.topics.some(t=>t.entry_id==='table-7.3.2'))?.pdf_page||checkIndex[0]?.pdf_page||DocumentScope.pages()[0]||1);}
-pageNumber=Math.max(1,Math.min(pageNumber,current.page_count));if(!keepPage)$('parse-pages').value=DocumentScope.pages().join(',')||String(pageNumber);syncDocumentUrl(id,pageNumber);renderPages();await loadPage(pageNumber);if(activeJob)schedulePoll();}
+pageNumber=Math.max(1,Math.min(pageNumber,current.page_count));if(!keepPage)$('parse-pages').value=DocumentScope.pages().join(',')||String(pageNumber);syncDocumentUrl(id,pageNumber,push);renderPages();await loadPage(pageNumber);if(activeJob)schedulePoll();}
 function renderPages(){const filter=$('page-filter').value;$('page-list').replaceChildren();for(const page of current.pages){if(filter==='SCOPE'?!DocumentScope.hasPage(page.pdf_page):(filter!=='ALL'&&page.parse_state!==filter))continue;const b=el('button',page.pdf_page,'page-chip '+page.parse_state);b.title='PDF '+page.pdf_page+' · '+labels[page.parse_state]+(page.printed_page?' · 印刷 '+page.printed_page:'');b.setAttribute('aria-current',String(page.pdf_page===pageNumber));b.addEventListener('click',()=>action(()=>loadPage(page.pdf_page)));$('page-list').append(b);}}
 function renderJob(job){$('start-parse').disabled=Boolean(activeJob);$('job-progress').hidden=!job;if(!job){$('job-status').textContent='尚无解析任务。';$('retry-job').hidden=true;return;}$('job-status').textContent=`${labels[job.status]||job.status} · ${job.done}/${job.total} 页；失败 ${job.failed}，待核 ${job.needs_review}。`+(job.error?' '+job.error:'');$('job-progress').max=job.total;$('job-progress').value=job.done;$('retry-job').hidden=!['PARTIAL','FAILED','INTERRUPTED'].includes(job.status);$('retry-job').onclick=()=>action(()=>startParse(job.id,job.settings.engine));}
 function renderCoverage(){ $('coverage').replaceChildren();for(const [key,name]of [['SUCCESS','已解析'],['NEEDS_REVIEW','已解析 · 待核'],['FAILED','解析失败'],['UNPARSED','尚未解析']]){const box=el('div',undefined,key==='NEEDS_REVIEW'?'amber':'');box.append(el('b',current.coverage[key]),el('span',name));$('coverage').append(box);} }
 async function refreshProgress(){const id=current.id;const latest=await api('/api/documents/'+id);if(current.id!==id)return;current.pages=latest.pages;current.runs=latest.runs;current.coverage=latest.coverage;renderCoverage();renderPages();}
 function schedulePoll(){clearTimeout(pollTimer);pollTimer=setTimeout(()=>action(async()=>{if(!activeJob)return;const job=await api('/api/documents/jobs/'+activeJob.id);activeJob=['QUEUED','RUNNING'].includes(job.status)?job:null;renderJob(job);await refreshProgress();if(activeJob)schedulePoll();else message('所选页面处理结束，原页与解析记录已保存。重新打开所选页可查看新结果。');}),2500);}
 async function startParse(retryOf=null,engine=null){const job=await post(base()+'/parse',{pages:$('parse-pages').value,engine:engine||$('parse-engine').value,retry_of:retryOf});activeJob=job;renderJob(job);message('正在本机逐页解析，关闭页面后任务仍会继续。');schedulePoll();}
-async function loadPage(number,runId=undefined){
+async function loadPage(number,runId=undefined,entry=null){
   const token=++pageToken,docId=current.id;
   const chosen=runId===undefined?DocumentScope.preferredRun(number):runId;
   const data=await api(base()+'/pages/'+number+(chosen?'?run_id='+encodeURIComponent(chosen):''));
@@ -116,13 +117,13 @@ async function loadPage(number,runId=undefined){
   DocumentScope.renderPage(data,indexed?entries:null);
   selectIndexPage(number);
   const q=new URLSearchParams(location.search);
-  const requested=Number(q.get('page'))===number?q.get('entry'):null;
+  const requested=entry||(Number(q.get('page'))===number?q.get('entry'):null);
   if(!requested||!highlightEntry(requested,number)){
     if(entries[0])highlightEntry(entries[0],number);
   }
   $('show-latest-parse').hidden=!parsed||!data.latest_attempt||data.latest_attempt.run_id===parsed.parse_run_id;
   renderPages();
-  syncDocumentUrl(current.id,number);
+  syncDocumentUrl(current.id,number,true,entry);
   $('previous-page').disabled=number<=1;
   $('next-page').disabled=number>=current.page_count;
   fitPreview();
@@ -178,7 +179,7 @@ function renderBlock(block,index){
   item.addEventListener('click',()=>selectBlock(block,item));item.addEventListener('keydown',e=>{if(e.target===item&&(e.key==='Enter'||e.key===' ')){e.preventDefault();selectBlock(block,item);}});
   $('blocks').append(item);
 }
-$('document-list').addEventListener('change',()=>action(()=>loadDocument($('document-list').value)));
+$('document-list').addEventListener('change',()=>action(()=>loadDocument($('document-list').value,false,true)));
 $('upload-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
   const file=$('pdf-file').files[0];
   if(!file||!file.name.toLowerCase().endsWith('.pdf'))throw new Error('请选择 PDF 文件。');
@@ -279,7 +280,7 @@ function highlightEntry(id,number,remember=false,loc=null){
   frameBox(box);
   if(remember){
     const q=new URLSearchParams(location.search);q.set('entry',id);
-    history.replaceState(null,'','/documents?'+q);
+    window.ToolNav.record('/documents?'+q,true);
   }
   return true;
 }
@@ -287,12 +288,17 @@ async function openCuratedSource(src,id){
   if(view==='chunks'){
     const q=new URLSearchParams(location.search);
     q.set('tab','register');q.set('page',src.pdf_page);q.set('entry',id);
-    location.assign('/documents?'+q);
+    window.ToolNav.openTab('/documents?'+q);
     return;
   }
   return action(async()=>{
-    await loadPage(src.pdf_page,src.parse_run_id);
-    if(pageNumber===src.pdf_page)highlightEntry(id,src.pdf_page,true,src);
+    await loadPage(src.pdf_page,src.parse_run_id,id);
+    if(pageNumber===src.pdf_page)highlightEntry(id,src.pdf_page,false,src);
   });
 }
+window.addEventListener('popstate',()=>action(async()=>{
+  const q=new URLSearchParams(location.search),id=q.get('document');
+  if(!current||current.id!==id){await library(id);return;}
+  await loadPage(Number(q.get('page'))||1);
+}));
 $("show-latest-parse").addEventListener("click",()=>action(async()=>{await loadPage(pageNumber,null);$("raw-page-details").open=true;$("raw-page-details").scrollIntoView({block:"nearest"});}));

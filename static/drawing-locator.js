@@ -68,7 +68,7 @@
   async function open(item){
     if(!reportId)return;
     init();const request=++sequence,id=reportId;target=null;scene=null;view=null;
-    query('#drawing-location-title').textContent=item+' · 正在定位';
+    query('#drawing-location-title').textContent='正在定位原图';
     for(const selector of ['.drawing-location-file','.drawing-location-value','.drawing-location-note','.drawing-location-context'])query(selector).textContent='';
     for(const selector of ['.drawing-location-annotation','.drawing-location-derivation'])query(selector).hidden=true;
     const status=query('.drawing-location-status');status.textContent='正在读取原图…';status.hidden=false;
@@ -81,7 +81,7 @@
       if(drawing.key!==found.scene_key)throw new Error('图纸版本发生变化，请重新打开。');
       if(scenes.size>=4)scenes.delete(scenes.keys().next().value);scenes.set(found.scene_key,drawing);
       target=found;scene=drawing;
-      query('#drawing-location-title').textContent=found.item_id+' · '+found.title;
+      query('#drawing-location-title').textContent=found.object_label+' · '+found.title;
       query('.drawing-location-file').textContent=found.filename+' · 图层 '+found.layer;
       query('.drawing-location-value').textContent='本次检查值 '+found.value+' '+found.unit;
       query('.drawing-location-note').textContent=found.location_note;
@@ -90,7 +90,7 @@
       const annotation=query('.drawing-location-annotation');annotation.textContent='原始标注：'+found.annotation;annotation.hidden=!found.annotation;
       const derivation=query('.drawing-location-derivation');derivation.textContent=found.derivation;derivation.hidden=!found.derivation;
       render();
-    }catch(error){if(request===sequence){status.textContent=error.message;query('#drawing-location-title').textContent=item+' · 原图定位';}}
+    }catch(error){if(request===sequence){status.textContent=error.message;query('#drawing-location-title').textContent='原图定位';}}
   }
   document.addEventListener('click',event=>{const button=event.target.closest('[data-locate-item]');if(button)open(button.dataset.locateItem);});
   window.DrawingLocator={setReport(id){if(id!==reportId&&dialog?.open)dialog.close();reportId=id;},open};

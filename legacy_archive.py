@@ -3,10 +3,10 @@ from html import escape
 import json
 import re
 from pathlib import Path
-from fastapi import HTTPException
+from fastapi import HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse
 from runtime_paths import RUNTIME, REPORTS, SOURCE
-from app_ui import render_html
+from app_ui import render_html, report_navigation
 from report_layout import document
 
 
@@ -54,9 +54,9 @@ def install_archive_routes(app):
         return banner(render_review_report(data))
 
     @app.get('/api/review/reports/{identity}')
-    def stage(identity:str):return HTMLResponse(stage_html(identity))
+    def stage(identity:str):return HTMLResponse(report_navigation(stage_html(identity)))
     @app.get('/api/review/reports/{identity}/export')
-    def stage_export(identity:str):return HTMLResponse(stage_html(identity),headers={'Content-Disposition':'attachment; filename="legacy-review.html"'})
+    def stage_export(identity:str,request:Request):return HTMLResponse(report_navigation(stage_html(identity),interactive=False,export_base=request.base_url),headers={'Content-Disposition':'attachment; filename="legacy-review.html"'})
     @app.get('/api/review/reports/{identity}/data')
     def stage_data(identity:str):return FileResponse(snapshot(REPORTS/'review-stage',identity),media_type='application/json',filename='legacy-review.json')
 
@@ -70,9 +70,9 @@ def install_archive_routes(app):
         from course_api import render_lab_report
         return banner(render_lab_report(json.loads(course_path(identity).read_text(encoding='utf-8'))))
     @app.get('/api/course/reports/{identity}')
-    def course(identity:str):return HTMLResponse(course_html(identity))
+    def course(identity:str):return HTMLResponse(report_navigation(course_html(identity)))
     @app.get('/api/course/reports/{identity}/html')
-    def course_export(identity:str):return HTMLResponse(course_html(identity),headers={'Content-Disposition':'attachment; filename="legacy-course.html"'})
+    def course_export(identity:str,request:Request):return HTMLResponse(report_navigation(course_html(identity),interactive=False,export_base=request.base_url),headers={'Content-Disposition':'attachment; filename="legacy-course.html"'})
     @app.get('/api/course/reports/{identity}/data')
     def course_data(identity:str):return FileResponse(course_path(identity),media_type='application/json',filename='legacy-course.json')
 
@@ -121,4 +121,4 @@ async def retired_write():return retired()
 
 
 def banner(html):
-    return html.replace('<body>','<body><aside style="padding:12px;background:#fff3d8">历史记录 · 按生成时的条件阅读。<a href="/archive">查看归档</a> · <a href="/start">导入新图纸</a></aside>',1)
+    return html.replace('href="/course">← 返回工作台','href="/archive">← 返回历史归档').replace('href="/">返回个人工具','href="/archive">← 返回历史归档').replace('<body>','<body><aside style="padding:12px;background:#fff3d8">历史记录 · 按生成时的条件阅读。<a href="/archive">查看归档</a> · <a href="/start">导入新图纸</a></aside>',1)
